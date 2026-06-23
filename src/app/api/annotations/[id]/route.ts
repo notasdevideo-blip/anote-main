@@ -27,7 +27,19 @@ async function canEditAnnotation(annotationId: string, userId: string): Promise<
     },
     select: { id: true },
   })
-  return !!share
+  if (share) return true
+
+  // Workspace member access
+  if (video?.workspaceId) {
+    const wsMember = await db.workspaceMember.findUnique({
+      where: { workspaceId_userId: { workspaceId: video.workspaceId, userId } },
+    })
+    if (wsMember) return true
+    const ws = await db.workspace.findUnique({ where: { id: video.workspaceId } })
+    if (ws?.ownerId === userId) return true
+  }
+
+  return false
 }
 
 export async function PUT(

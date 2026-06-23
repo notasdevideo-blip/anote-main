@@ -9,6 +9,7 @@ import {
   PanelLeftClose,
   PanelLeft,
   PlayCircle,
+  Users,
 } from 'lucide-react'
 import { useAppStore, type View } from '@/store/useAppStore'
 import { useMediaQuery } from '@/hooks/use-mobile'
@@ -21,11 +22,12 @@ interface LayoutProps {
 const navItems: { view: View; label: string; icon: React.ReactNode }[] = [
   { view: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard className="w-5 h-5" /> },
   { view: 'annotate', label: 'New Annotation', icon: <PenLine className="w-5 h-5" /> },
+  { view: 'workspace', label: 'Workspaces', icon: <Users className="w-5 h-5" /> },
   { view: 'profile', label: 'Profile', icon: <User className="w-5 h-5" /> },
 ]
 
 export function Layout({ children }: LayoutProps) {
-  const { view, setView, sidebarOpen, setSidebarOpen } = useAppStore()
+  const { view, setView, sidebarOpen, setSidebarOpen, currentWorkspace } = useAppStore()
   const isMobile = useMediaQuery('(max-width: 768px)')
 
   useEffect(() => {
@@ -149,7 +151,7 @@ export function Layout({ children }: LayoutProps) {
               </svg>
             </button>
           )}
-          <h2 className="text-sm font-semibold text-foreground capitalize">{view}</h2>
+          <h2 className="text-sm font-semibold text-foreground capitalize">{view === 'workspace' && currentWorkspace ? currentWorkspace.name : view}</h2>
         </header>
 
         {/* Page content */}

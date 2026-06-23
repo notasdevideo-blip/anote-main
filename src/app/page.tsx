@@ -7,6 +7,8 @@ import { Layout } from '@/components/Layout'
 import { Dashboard } from '@/components/Dashboard'
 import { AnnotateView } from '@/components/AnnotateView'
 import { ProfileView } from '@/components/ProfileView'
+import { WorkspaceView } from '@/components/WorkspaceView'
+import { WorkspaceDetailView } from '@/components/WorkspaceDetailView'
 
 function InitLoader() {
   return (
@@ -22,7 +24,7 @@ function InitLoader() {
 }
 
 export default function Home() {
-  const { userId, setUserId, setUser, view } = useAppStore()
+  const { userId, setUserId, setUser, view, currentWorkspace } = useAppStore()
   const [ready, setReady] = useState(false)
 
   useEffect(() => {
@@ -71,6 +73,7 @@ export default function Home() {
       {view === 'dashboard' && <Dashboard />}
       {view === 'annotate' && <AnnotateView />}
       {view === 'profile' && <ProfileView />}
+      {view === 'workspace' && (currentWorkspace ? <WorkspaceDetailView /> : <WorkspaceView />)}
     </Layout>
   )
 }

@@ -11,8 +11,9 @@ export async function GET(
     return NextResponse.json({ error: 'User ID required' }, { status: 400 })
   }
 
-  const video = await db.video.findFirst({
-    where: { id, userId },
+  // Check if user is the video owner
+  const video = await db.video.findUnique({
+    where: { id },
     include: {
       annotations: {
         orderBy: { timestamp: 'asc' },
@@ -25,7 +26,32 @@ export async function GET(
     return NextResponse.json({ error: 'Video not found' }, { status: 404 })
   }
 
-  return NextResponse.json(video)
+  // Owner access
+  if (video.userId === userId) {
+    return NextResponse.json(video)
+  }
+
+  // Check workspace membership access
+  if (video.workspaceId) {
+    const wsMember = await db.workspaceMember.findUnique({
+      where: { workspaceId_userId: { workspaceId: video.workspaceId, userId } },
+    })
+    if (wsMember) return NextResponse.json(video)
+    const ws = await db.workspace.findUnique({ where: { id: video.workspaceId } })
+    if (ws?.ownerId === userId) return NextResponse.json(video)
+  }
+
+  // Check share access
+  const user = await db.user.findUnique({ where: { id: userId } })
+  if (user) {
+    const share = await db.videoShare.findFirst({
+      where: { videoId: id, sharedWithEmail: user.email, isActive: true },
+      select: { id: true },
+    })
+    if (share) return NextResponse.json(video)
+  }
+
+  return NextResponse.json({ error: 'Access denied' }, { status: 403 })
 }
 
 export async function PUT(

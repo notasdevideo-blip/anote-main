@@ -15,11 +15,22 @@ async function canAccessVideo(videoId: string, userId: string, requireEdit = fal
     where: { videoId, sharedWithEmail: user.email, isActive: true },
   })
 
-  if (!share) return { allowed: false, videoId }
+  if (share) {
+    if (requireEdit && share.permission !== 'edit') return { allowed: false, videoId }
+    return { allowed: true, videoId }
+  }
 
-  if (requireEdit && share.permission !== 'edit') return { allowed: false, videoId }
+  // Check workspace membership
+  if (video.workspaceId) {
+    const wsMember = await db.workspaceMember.findUnique({
+      where: { workspaceId_userId: { workspaceId: video.workspaceId, userId } },
+    })
+    if (wsMember) return { allowed: true, videoId }
+    const ws = await db.workspace.findUnique({ where: { id: video.workspaceId } })
+    if (ws?.ownerId === userId) return { allowed: true, videoId }
+  }
 
-  return { allowed: true, videoId }
+  return { allowed: false, videoId }
 }
 
 export async function GET(
@@ -32,26 +43,9 @@ export async function GET(
     return NextResponse.json({ error: 'User ID required' }, { status: 400 })
   }
 
-  // Check access (owner or shared)
-  const video = await db.video.findUnique({ where: { id: videoId } })
-  if (!video) {
-    return NextResponse.json({ error: 'Video not found' }, { status: 404 })
-  }
-
-  const isOwner = video.userId === userId
-  let hasShare = false
-  if (!isOwner) {
-    const user = await db.user.findUnique({ where: { id: userId } })
-    if (user) {
-      const share = await db.videoShare.findFirst({
-        where: { videoId, sharedWithEmail: user.email, isActive: true },
-        select: { id: true },
-      })
-      hasShare = !!share
-    }
-  }
-
-  if (!isOwner && !hasShare) {
+  // Check access (owner, shared, or workspace member)
+  const access = await canAccessVideo(videoId, userId)
+  if (!access.allowed) {
     return NextResponse.json({ error: 'Access denied' }, { status: 403 })
   }
 

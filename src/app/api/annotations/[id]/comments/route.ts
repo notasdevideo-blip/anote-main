@@ -32,6 +32,24 @@ export async function GET(
     })
     hasAccess = !!share
   }
+  // Check workspace membership access
+  if (!hasAccess && userId) {
+    const video = await db.video.findUnique({
+      where: { id: annotation.videoId },
+      select: { workspaceId: true },
+    })
+    if (video?.workspaceId) {
+      const wsMember = await db.workspaceMember.findUnique({
+        where: { workspaceId_userId: { workspaceId: video.workspaceId, userId } },
+      })
+      hasAccess = !!wsMember
+      // Also check if user is the workspace owner (owner is not always a member)
+      if (!hasAccess) {
+        const ws = await db.workspace.findUnique({ where: { id: video.workspaceId } })
+        hasAccess = ws?.ownerId === userId
+      }
+    }
+  }
 
   if (!hasAccess) {
     return NextResponse.json({ error: 'Access denied' }, { status: 403 })
@@ -114,7 +132,26 @@ export async function POST(
     hasShare = !!share
   }
 
+  // Check workspace membership access
+  let hasWorkspaceAccess = false
   if (!isOwner && !isAnnotationAuthor && !hasShare) {
+    const video = await db.video.findUnique({
+      where: { id: annotation.videoId },
+      select: { workspaceId: true },
+    })
+    if (video?.workspaceId) {
+      const wsMember = await db.workspaceMember.findUnique({
+        where: { workspaceId_userId: { workspaceId: video.workspaceId, userId } },
+      })
+      hasWorkspaceAccess = !!wsMember
+      if (!hasWorkspaceAccess) {
+        const ws = await db.workspace.findUnique({ where: { id: video.workspaceId } })
+        hasWorkspaceAccess = ws?.ownerId === userId
+      }
+    }
+  }
+
+  if (!isOwner && !isAnnotationAuthor && !hasShare && !hasWorkspaceAccess) {
     return NextResponse.json({ error: 'Access denied' }, { status: 403 })
   }
 
