@@ -1,0 +1,458 @@
+'use client'
+
+import { useState, useEffect, useCallback, useRef } from 'react'
+import { motion, AnimatePresence } from 'framer-motion'
+import {
+  Link,
+  Send,
+  ArrowLeft,
+  MessageSquare,
+  PlusCircle,
+  GripVertical,
+  Download,
+  FileText,
+  FileType,
+  Code,
+  ChevronDown,
+} from 'lucide-react'
+import { useAppStore, type VideoWithCounts, type Annotation } from '@/store/useAppStore'
+import { apiFetch, extractYouTubeId, formatTimestamp } from '@/lib/api'
+import { exportAnnotations, type ExportFormat } from '@/lib/export'
+import { YouTubePlayer } from '@/components/YouTubePlayer'
+import { AnnotationTimeline } from '@/components/AnnotationTimeline'
+import { AnnotationItem } from '@/components/AnnotationItem'
+
+export function AnnotateView() {
+  const {
+    userId,
+    currentVideo,
+    setCurrentVideo,
+    setView,
+    currentAnnotations,
+    setCurrentAnnotations,
+    setVideos,
+    videos,
+  } = useAppStore()
+
+  const [url, setUrl] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [newAnnotation, setNewAnnotation] = useState('')
+  const [currentTime, setCurrentTime] = useState(0)
+  const [saving, setSaving] = useState(false)
+  const [videoLoading, setVideoLoading] = useState(false)
+  const [videoDuration, setVideoDuration] = useState(0)
+  const [exportOpen, setExportOpen] = useState(false)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  const exportMenuRef = useRef<HTMLDivElement>(null)
+
+  const isExistingVideo = !!currentVideo
+
+  const loadVideoAnnotations = useCallback(async (videoId: string) => {
+    if (!userId) return
+    try {
+      setVideoLoading(true)
+      const [videoData, annotationsData] = await Promise.all([
+        apiFetch(`/api/videos/${videoId}`),
+        apiFetch(`/api/videos/${videoId}/annotations`),
+      ])
+      setCurrentVideo(videoData)
+      setCurrentAnnotations(annotationsData)
+    } catch (err) {
+      console.error(err)
+    } finally {
+      setVideoLoading(false)
+    }
+  }, [userId, setCurrentVideo, setCurrentAnnotations])
+
+  useEffect(() => {
+    if (currentVideo && userId) {
+      loadVideoAnnotations(currentVideo.id)
+    }
+  }, [currentVideo?.id])
+
+  const handleSubmitUrl = async () => {
+    const ytId = extractYouTubeId(url.trim())
+    if (!ytId) return
+
+    try {
+      setLoading(true)
+      const video = await apiFetch('/api/videos', {
+        method: 'POST',
+        body: JSON.stringify({ youtubeUrl: url.trim() }),
+      })
+
+      setCurrentVideo(video)
+      setCurrentAnnotations([])
+
+      // Update the videos list
+      if (!videos.find((v) => v.id === video.id)) {
+        setVideos([video, ...videos])
+      }
+
+      // Fetch annotations for existing video
+      try {
+        const annotations = await apiFetch(`/api/videos/${video.id}/annotations`)
+        setCurrentAnnotations(annotations)
+      } catch {}
+    } catch (err) {
+      console.error(err)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleAddAnnotation = async () => {
+    if (!currentVideo || !userId || !newAnnotation.trim()) return
+
+    try {
+      setSaving(true)
+      const annotation = await apiFetch(`/api/videos/${currentVideo.id}/annotations`, {
+        method: 'POST',
+        body: JSON.stringify({ content: newAnnotation.trim(), timestamp: currentTime }),
+      })
+
+      setCurrentAnnotations([...currentAnnotations, annotation])
+      setNewAnnotation('')
+    } catch (err) {
+      console.error(err)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleEditAnnotation = async (id: string, content: string) => {
+    try {
+      const updated = await apiFetch(`/api/annotations/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ content }),
+      })
+      setCurrentAnnotations(currentAnnotations.map((a) => (a.id === id ? updated : a)))
+    } catch (err) {
+      console.error(err)
+    }
+  }
+
+  const handleDeleteAnnotation = async (id: string) => {
+    try {
+      await apiFetch(`/api/annotations/${id}`, { method: 'DELETE' })
+      setCurrentAnnotations(currentAnnotations.filter((a) => a.id !== id))
+    } catch (err) {
+      console.error(err)
+    }
+  }
+
+  const seekTo = (time: number) => {
+    const iframe = document.querySelector('iframe')
+    if (iframe?.contentWindow) {
+      iframe.contentWindow.postMessage(
+        `{"event":"command","func":"seekTo","args":[${time}, true]}`,
+        '*'
+      )
+    }
+  }
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault()
+      handleAddAnnotation()
+    }
+  }
+
+  // Close export menu on outside click
+  useEffect(() => {
+    if (!exportOpen) return
+    const handler = (e: MouseEvent) => {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
+        setExportOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handler)
+    return () => document.removeEventListener('mousedown', handler)
+  }, [exportOpen])
+
+  const handleExport = (format: ExportFormat) => {
+    if (!currentVideo) return
+    exportAnnotations(currentVideo.title, currentVideo.youtubeId, currentAnnotations, format)
+    setExportOpen(false)
+  }
+
+  // URL input state
+  if (!currentVideo) {
+    return (
+      <div className="max-w-2xl mx-auto">
+        <button
+          onClick={() => setView('dashboard')}
+          className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors mb-8"
+        >
+          <ArrowLeft className="w-4 h-4" /> Back to dashboard
+        </button>
+
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="text-center mb-8"
+        >
+          <div className="w-20 h-20 mx-auto rounded-2xl bg-gradient-to-br from-violet-100 to-purple-100 dark:from-violet-900/30 dark:to-purple-900/30 flex items-center justify-center mb-4">
+            <Link className="w-10 h-10 text-violet-500" />
+          </div>
+          <h1 className="text-2xl md:text-3xl font-bold text-foreground">
+            Start Annotating
+          </h1>
+          <p className="text-sm text-muted-foreground mt-2 max-w-md mx-auto">
+            Paste a YouTube video URL to begin adding timestamped annotations to any video
+          </p>
+        </motion.div>
+
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.1 }}
+          className="rounded-2xl border border-violet-100 dark:border-violet-800/30 bg-white/80 dark:bg-slate-950/40 backdrop-blur-sm p-6"
+        >
+          <label className="block text-sm font-medium text-foreground mb-2">YouTube URL</label>
+          <div className="flex gap-2">
+            <input
+              type="url"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleSubmitUrl()}
+              placeholder="https://www.youtube.com/watch?v=..."
+              className="flex-1 px-4 py-2.5 rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white dark:bg-slate-950/50 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
+            />
+            <button
+              onClick={handleSubmitUrl}
+              disabled={loading || !url.trim()}
+              className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 text-white text-sm font-medium shadow-lg shadow-violet-500/25 hover:shadow-violet-500/40 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.98]"
+            >
+              {loading ? (
+                <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+              ) : (
+                'Load'
+              )}
+            </button>
+          </div>
+          <p className="text-xs text-muted-foreground mt-2">
+            Supports youtube.com, youtu.be, and embed URLs
+          </p>
+        </motion.div>
+      </div>
+    )
+  }
+
+  // Annotation view
+  return (
+    <div className="space-y-6">
+      {/* Back button */}
+      <button
+        onClick={() => {
+          setCurrentVideo(null)
+          setView('dashboard')
+        }}
+        className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
+      >
+        <ArrowLeft className="w-4 h-4" /> Back to dashboard
+      </button>
+
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+        {/* Video player column */}
+        <div className="lg:col-span-3 space-y-4">
+          <YouTubePlayer
+            youtubeId={currentVideo.youtubeId}
+            onTimeUpdate={setCurrentTime}
+            onDurationChange={setVideoDuration}
+          />
+
+          {/* Annotation timeline */}
+          <div className="rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white/80 dark:bg-slate-950/40 backdrop-blur-sm p-4">
+            <AnnotationTimeline
+              annotations={currentAnnotations}
+              currentTime={currentTime}
+              duration={videoDuration}
+              onSeek={seekTo}
+            />
+          </div>
+
+          {/* Video title & export */}
+          <div className="rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white/80 dark:bg-slate-950/40 backdrop-blur-sm p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <h2 className="text-sm font-semibold text-foreground leading-snug">{currentVideo.title}</h2>
+                <div className="flex items-center gap-3 mt-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <MessageSquare className="w-3.5 h-3.5" />
+                    {currentAnnotations.length} annotation{currentAnnotations.length !== 1 ? 's' : ''}
+                  </span>
+                  <span className="text-xs font-mono text-violet-600 dark:text-violet-400">
+                    {formatTimestamp(currentTime)}
+                  </span>
+                </div>
+              </div>
+
+              {/* Export dropdown */}
+              <div className="relative flex-shrink-0" ref={exportMenuRef}>
+                <button
+                  onClick={() => setExportOpen(!exportOpen)}
+                  disabled={currentAnnotations.length === 0}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border border-violet-100 dark:border-violet-800/30 text-violet-700 dark:text-violet-300 bg-violet-50 dark:bg-violet-900/20 hover:bg-violet-100 dark:hover:bg-violet-900/40 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                  aria-label="Export annotations"
+                  aria-expanded={exportOpen}
+                  aria-haspopup="true"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Export</span>
+                  <ChevronDown className={`w-3 h-3 transition-transform duration-200 ${exportOpen ? 'rotate-180' : ''}`} />
+                </button>
+
+                <AnimatePresence>
+                  {exportOpen && (
+                    <motion.div
+                      initial={{ opacity: 0, y: -4, scale: 0.95 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -4, scale: 0.95 }}
+                      transition={{ duration: 0.15 }}
+                      className="absolute right-0 top-full mt-1.5 w-52 rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white dark:bg-slate-900 shadow-xl shadow-violet-500/10 overflow-hidden z-50"
+                      role="menu"
+                    >
+                      <div className="px-3 py-2 border-b border-violet-50 dark:border-violet-800/20">
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                          Export as
+                        </p>
+                      </div>
+                      <button
+                        onClick={() => handleExport('html')}
+                        className="w-full flex items-center gap-3 px-3 py-2.5 text-sm text-foreground hover:bg-violet-50 dark:hover:bg-violet-900/20 transition-colors text-left"
+                        role="menuitem"
+                      >
+                        <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-violet-500 to-purple-500 flex items-center justify-center flex-shrink-0">
+                          <Code className="w-4 h-4 text-white" />
+                        </div>
+                        <div>
+                          <p className="text-sm font-medium">HTML Document</p>
+                          <p className="text-[10px] text-muted-foreground">Styled, clickable links</p>
+                        </div>
+                      </button>
+                      <button
+                        onClick={() => handleExport('markdown')}
+                        className="w-full flex items-center gap-3 px-3 py-2.5 text-sm text-foreground hover:bg-violet-50 dark:hover:bg-violet-900/20 transition-colors text-left"
+                        role="menuitem"
+                      >
+                        <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-slate-600 to-slate-700 flex items-center justify-center flex-shrink-0">
+                          <FileType className="w-4 h-4 text-white" />
+                        </div>
+                        <div>
+                          <p className="text-sm font-medium">Markdown</p>
+                          <p className="text-[10px] text-muted-foreground">Great for notes & sharing</p>
+                        </div>
+                      </button>
+                      <button
+                        onClick={() => handleExport('text')}
+                        className="w-full flex items-center gap-3 px-3 py-2.5 text-sm text-foreground hover:bg-violet-50 dark:hover:bg-violet-900/20 transition-colors text-left"
+                        role="menuitem"
+                      >
+                        <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-amber-500 to-orange-500 flex items-center justify-center flex-shrink-0">
+                          <FileText className="w-4 h-4 text-white" />
+                        </div>
+                        <div>
+                          <p className="text-sm font-medium">Plain Text</p>
+                          <p className="text-[10px] text-muted-foreground">Universal compatibility</p>
+                        </div>
+                      </button>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            </div>
+          </div>
+
+          {/* Add annotation */}
+          <div className="rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white/80 dark:bg-slate-950/40 backdrop-blur-sm p-4">
+            <div className="flex items-center gap-2 mb-3">
+              <PlusCircle className="w-4 h-4 text-violet-500" />
+              <span className="text-sm font-medium text-foreground">Add Annotation</span>
+              <span className="text-xs text-muted-foreground ml-auto">
+                at <span className="font-mono text-violet-600 dark:text-violet-400">{formatTimestamp(currentTime)}</span>
+              </span>
+            </div>
+            <div className="flex gap-2">
+              <textarea
+                ref={inputRef}
+                value={newAnnotation}
+                onChange={(e) => setNewAnnotation(e.target.value)}
+                onKeyDown={handleKeyDown}
+                placeholder="Type your annotation here... (Cmd+Enter to save)"
+                rows={2}
+                className="flex-1 px-3 py-2.5 text-sm rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white dark:bg-slate-950/50 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent resize-none transition-all"
+              />
+              <div className="flex flex-col gap-2">
+                <button
+                  onClick={handleAddAnnotation}
+                  disabled={saving || !newAnnotation.trim()}
+                  className="p-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-lg shadow-violet-500/25 hover:shadow-violet-500/40 transition-all disabled:opacity-50 disabled:cursor-not-allowed active:scale-95"
+                  aria-label="Add annotation"
+                >
+                  {saving ? (
+                    <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  ) : (
+                    <Send className="w-4 h-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Annotations column */}
+        <div className="lg:col-span-2">
+          <div className="sticky top-20">
+            <div className="flex items-center gap-2 mb-4">
+              <GripVertical className="w-4 h-4 text-violet-400" />
+              <h3 className="text-sm font-semibold text-foreground">Annotations</h3>
+              <span className="text-xs text-muted-foreground">({currentAnnotations.length})</span>
+            </div>
+
+            <div ref={listRef} className="space-y-3 max-h-[calc(100vh-12rem)] overflow-y-auto pr-1 scrollbar-thin">
+              {videoLoading ? (
+                <>
+                  {[1, 2, 3].map((i) => (
+                    <div key={i} className="animate-pulse rounded-xl border border-violet-100 dark:border-violet-800/20 p-4">
+                      <div className="h-4 bg-muted rounded-lg w-16 mb-2" />
+                      <div className="h-3 bg-muted rounded-lg w-full" />
+                      <div className="h-3 bg-muted rounded-lg w-2/3 mt-1" />
+                    </div>
+                  ))}
+                </>
+              ) : currentAnnotations.length === 0 ? (
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  className="text-center py-12"
+                >
+                  <MessageSquare className="w-8 h-8 text-violet-300 mx-auto mb-3" />
+                  <p className="text-sm text-muted-foreground">No annotations yet</p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Play the video and add your first note
+                  </p>
+                </motion.div>
+              ) : (
+                <AnimatePresence>
+                  {currentAnnotations.map((annotation) => (
+                    <AnnotationItem
+                      key={annotation.id}
+                      id={annotation.id}
+                      content={annotation.content}
+                      timestamp={annotation.timestamp}
+                      onTimestampClick={() => seekTo(annotation.timestamp)}
+                      onEdit={handleEditAnnotation}
+                      onDelete={handleDeleteAnnotation}
+                    />
+                  ))}
+                </AnimatePresence>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

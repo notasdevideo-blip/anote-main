@@ -1,0 +1,118 @@
+'use client'
+
+import { useState } from 'react'
+import { motion } from 'framer-motion'
+import { Pencil, Trash2, Check, X } from 'lucide-react'
+import { TimestampBadge } from './TimestampBadge'
+import { cn } from '@/lib/utils'
+
+interface AnnotationItemProps {
+  id: string
+  content: string
+  timestamp: number
+  onTimestampClick?: () => void
+  onEdit?: (id: string, content: string) => void
+  onDelete?: (id: string) => void
+  className?: string
+}
+
+export function AnnotationItem({
+  id,
+  content,
+  timestamp,
+  onTimestampClick,
+  onEdit,
+  onDelete,
+  className,
+}: AnnotationItemProps) {
+  const [editing, setEditing] = useState(false)
+  const [editContent, setEditContent] = useState(content)
+
+  const handleSave = () => {
+    if (editContent.trim()) {
+      onEdit?.(id, editContent.trim())
+      setEditing(false)
+    }
+  }
+
+  const handleCancel = () => {
+    setEditContent(content)
+    setEditing(false)
+  }
+
+  return (
+    <motion.div
+      layout
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -8 }}
+      transition={{ duration: 0.2 }}
+      className={cn(
+        'group relative p-4 rounded-xl border border-violet-100 dark:border-violet-800/30',
+        'bg-white/80 dark:bg-violet-950/20 backdrop-blur-sm',
+        'hover:border-violet-300 dark:hover:border-violet-600/50 transition-all duration-200',
+        'hover:shadow-lg hover:shadow-violet-500/5',
+        className
+      )}
+    >
+      <div className="flex items-start gap-3">
+        <div className="flex-shrink-0 mt-0.5">
+          <TimestampBadge seconds={timestamp} onClick={onTimestampClick} />
+        </div>
+        <div className="flex-1 min-w-0">
+          {editing ? (
+            <div className="space-y-2">
+              <textarea
+                value={editContent}
+                onChange={(e) => setEditContent(e.target.value)}
+                className="w-full px-3 py-2 text-sm rounded-lg border border-violet-200 dark:border-violet-700 bg-white dark:bg-violet-950/50 focus:outline-none focus:ring-2 focus:ring-violet-500 resize-none"
+                rows={2}
+                autoFocus
+              />
+              <div className="flex gap-1.5">
+                <button
+                  onClick={handleSave}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-lg bg-violet-600 text-white hover:bg-violet-700 transition-colors"
+                >
+                  <Check className="w-3 h-3" /> Save
+                </button>
+                <button
+                  onClick={handleCancel}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-lg text-muted-foreground hover:bg-muted transition-colors"
+                >
+                  <X className="w-3 h-3" /> Cancel
+                </button>
+              </div>
+            </div>
+          ) : (
+            <p className="text-sm leading-relaxed text-foreground/90 whitespace-pre-wrap break-words">
+              {content}
+            </p>
+          )}
+        </div>
+        {!editing && (onEdit || onDelete) && (
+          <div className="flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex gap-1">
+            {onEdit && (
+              <button
+                onClick={() => setEditing(true)}
+                className="p-1.5 rounded-lg text-muted-foreground hover:text-violet-600 hover:bg-violet-50 dark:hover:bg-violet-900/30 transition-colors"
+                aria-label="Edit annotation"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+              </button>
+            )}
+            {onDelete && (
+              <button
+                onClick={() => onDelete(id)}
+                className="p-1.5 rounded-lg text-muted-foreground hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30 transition-colors"
+                aria-label="Delete annotation"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </motion.div>
+  )
+}
