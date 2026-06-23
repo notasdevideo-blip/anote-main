@@ -6,6 +6,7 @@ import { Pencil, Trash2, Check, X } from 'lucide-react'
 import { TimestampBadge } from './TimestampBadge'
 import { TagBadge } from './TagBadge'
 import { TagSelector } from './TagSelector'
+import { CommentThread } from './CommentThread'
 import { cn } from '@/lib/utils'
 
 interface AnnotationItemProps {
@@ -13,9 +14,11 @@ interface AnnotationItemProps {
   content: string
   timestamp: number
   category?: string
+  commentCount?: number
   onTimestampClick?: () => void
   onEdit?: (id: string, content: string, category: string) => void
   onDelete?: (id: string) => void
+  readOnly?: boolean
   className?: string
 }
 
@@ -24,9 +27,11 @@ export function AnnotationItem({
   content,
   timestamp,
   category = 'note',
+  commentCount,
   onTimestampClick,
   onEdit,
   onDelete,
+  readOnly = false,
   className,
 }: AnnotationItemProps) {
   const [editing, setEditing] = useState(false)
@@ -99,10 +104,16 @@ export function AnnotationItem({
               <p className="text-sm leading-relaxed text-foreground/90 whitespace-pre-wrap break-words">
                 {content}
               </p>
+
+              <CommentThread
+                annotationId={id}
+                commentCount={commentCount}
+                readOnly={readOnly}
+              />
             </>
           )}
         </div>
-        {!editing && (onEdit || onDelete) && (
+        {!editing && !readOnly && (onEdit || onDelete) && (
           <div className="flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex gap-1">
             {onEdit && (
               <button

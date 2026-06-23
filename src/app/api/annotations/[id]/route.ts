@@ -1,6 +1,35 @@
 import { db } from '@/lib/db'
 import { NextRequest, NextResponse } from 'next/server'
 
+async function canEditAnnotation(annotationId: string, userId: string): Promise<boolean> {
+  const annotation = await db.annotation.findUnique({
+    where: { id: annotationId },
+    select: { userId: true, videoId: true },
+  })
+  if (!annotation) return false
+
+  // Owner of annotation
+  if (annotation.userId === userId) return true
+
+  // Owner of video
+  const video = await db.video.findUnique({ where: { id: annotation.videoId } })
+  if (video && video.userId === userId) return true
+
+  // Shared with edit permission
+  const user = await db.user.findUnique({ where: { id: userId } })
+  if (!user) return false
+  const share = await db.videoShare.findFirst({
+    where: {
+      videoId: annotation.videoId,
+      sharedWithEmail: user.email,
+      permission: 'edit',
+      isActive: true,
+    },
+    select: { id: true },
+  })
+  return !!share
+}
+
 export async function PUT(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -14,20 +43,21 @@ export async function PUT(
   const body = await req.json()
   const { content, timestamp, category } = body
 
-  const annotation = await db.annotation.updateMany({
-    where: { id, userId },
+  const canEdit = await canEditAnnotation(id, userId)
+  if (!canEdit) {
+    return NextResponse.json({ error: 'Annotation not found or no edit permission' }, { status: 404 })
+  }
+
+  const updated = await db.annotation.update({
+    where: { id },
     data: {
       ...(content !== undefined && { content }),
       ...(timestamp !== undefined && { timestamp }),
       ...(category !== undefined && { category }),
     },
+    include: { _count: { select: { comments: true } } },
   })
 
-  if (annotation.count === 0) {
-    return NextResponse.json({ error: 'Annotation not found' }, { status: 404 })
-  }
-
-  const updated = await db.annotation.findUnique({ where: { id } })
   return NextResponse.json(updated)
 }
 
@@ -41,11 +71,12 @@ export async function DELETE(
     return NextResponse.json({ error: 'User ID required' }, { status: 400 })
   }
 
-  const annotation = await db.annotation.deleteMany({ where: { id, userId } })
-
-  if (annotation.count === 0) {
-    return NextResponse.json({ error: 'Annotation not found' }, { status: 404 })
+  const canEdit = await canEditAnnotation(id, userId)
+  if (!canEdit) {
+    return NextResponse.json({ error: 'Annotation not found or no edit permission' }, { status: 404 })
   }
+
+  await db.annotation.delete({ where: { id } })
 
   return NextResponse.json({ success: true })
 }

@@ -2,17 +2,41 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Plus, Search, PlayCircle, TrendingUp, Sparkles } from 'lucide-react'
+import { Plus, Search, PlayCircle, TrendingUp, Sparkles, Users, Eye, Pencil, ExternalLink } from 'lucide-react'
 import { useAppStore, type VideoWithCounts, type Annotation } from '@/store/useAppStore'
 import { apiFetch, formatTimestamp, timeAgo } from '@/lib/api'
 import { VideoCard } from '@/components/VideoCard'
 import { TimestampBadge } from '@/components/TimestampBadge'
 import { TagBadge } from '@/components/TagBadge'
+import { cn } from '@/lib/utils'
+
+interface SharedVideoItem {
+  id: string
+  token: string
+  videoId: string
+  ownerId: string
+  sharedWithEmail: string
+  permission: 'view' | 'edit'
+  isActive: boolean
+  createdAt: string
+  video: {
+    id: string
+    youtubeUrl: string
+    youtubeId: string
+    title: string
+    thumbnailUrl: string
+    _count: { annotations: number }
+    user: { id: string; name: string }
+  }
+  owner: { id: string; name: string; email: string }
+}
 
 export function Dashboard() {
   const { videos, setVideos, setView, setCurrentVideo, userId } = useAppStore()
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
+  const [sharedVideos, setSharedVideos] = useState<SharedVideoItem[]>([])
+  const [sharedLoading, setSharedLoading] = useState(true)
 
   const fetchVideos = useCallback(async () => {
     if (!userId) return
@@ -27,7 +51,23 @@ export function Dashboard() {
     }
   }, [userId, setVideos])
 
-  useEffect(() => { fetchVideos() }, [fetchVideos])
+  const fetchShared = useCallback(async () => {
+    if (!userId) return
+    try {
+      setSharedLoading(true)
+      const data = await apiFetch('/api/shared')
+      setSharedVideos(data)
+    } catch (err) {
+      console.error(err)
+    } finally {
+      setSharedLoading(false)
+    }
+  }, [userId])
+
+  useEffect(() => {
+    fetchVideos()
+    fetchShared()
+  }, [fetchVideos, fetchShared])
 
   const filtered = search
     ? videos.filter((v) => v.title.toLowerCase().includes(search.toLowerCase()))
@@ -51,6 +91,33 @@ export function Dashboard() {
   const openVideo = (video: VideoWithCounts) => {
     setCurrentVideo(video)
     setView('annotate')
+  }
+
+  const openSharedVideo = async (share: SharedVideoItem) => {
+    if (!userId) return
+    try {
+      const data = await apiFetch(`/api/shares/${share.token}`)
+      const { video, share: shareInfo } = data
+
+      const videoObj: VideoWithCounts = {
+        id: video.id,
+        youtubeUrl: video.youtubeUrl,
+        youtubeId: video.youtubeId,
+        title: video.title,
+        thumbnailUrl: video.thumbnailUrl,
+        userId: video.userId || '',
+        createdAt: video.createdAt,
+        updatedAt: video.createdAt,
+        _count: { annotations: video.annotations?.length || 0 },
+      }
+
+      useAppStore.getState().setCurrentVideo(videoObj)
+      useAppStore.getState().setCurrentAnnotations(video.annotations || [])
+      useAppStore.getState().setSharedVideoPermission(shareInfo.effectivePermission)
+      setView('annotate')
+    } catch (err) {
+      console.error('Failed to open shared video:', err)
+    }
   }
 
   return (
@@ -88,6 +155,84 @@ export function Dashboard() {
           className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white/80 dark:bg-slate-950/50 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent backdrop-blur-sm transition-all"
         />
       </div>
+
+      {/* Shared with me section */}
+      {!sharedLoading && sharedVideos.length > 0 && (
+        <div>
+          <div className="flex items-center gap-2 mb-4">
+            <Users className="w-4 h-4 text-violet-500" />
+            <h2 className="text-sm font-semibold text-foreground">Shared with Me</h2>
+            <span className="text-xs text-muted-foreground">({sharedVideos.length})</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <AnimatePresence>
+              {sharedVideos.map((share, i) => (
+                <motion.div
+                  key={share.id}
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: i * 0.05 }}
+                  className="group rounded-2xl border border-violet-100 dark:border-violet-800/30 bg-white/80 dark:bg-slate-950/40 backdrop-blur-sm overflow-hidden hover:border-violet-300 dark:hover:border-violet-600/50 hover:shadow-lg hover:shadow-violet-500/5 transition-all duration-200 cursor-pointer"
+                  onClick={() => openSharedVideo(share)}
+                >
+                  {/* Thumbnail */}
+                  <div className="relative aspect-video bg-muted overflow-hidden">
+                    {share.video.thumbnailUrl ? (
+                      <img
+                        src={share.video.thumbnailUrl}
+                        alt={share.video.title}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center">
+                        <PlayCircle className="w-10 h-10 text-violet-300" />
+                      </div>
+                    )}
+                    {/* Permission badge */}
+                    <div className={cn(
+                      'absolute top-2 right-2 inline-flex items-center gap-1 rounded-lg text-[10px] font-medium px-2 py-1 border backdrop-blur-sm',
+                      share.permission === 'edit'
+                        ? 'bg-emerald-100/90 text-emerald-700 border-emerald-300/50'
+                        : 'bg-blue-100/90 text-blue-700 border-blue-300/50'
+                    )}>
+                      {share.permission === 'edit' ? <Pencil className="w-2.5 h-2.5" /> : <Eye className="w-2.5 h-2.5" />}
+                      {share.permission === 'edit' ? 'Edit' : 'View'}
+                    </div>
+                    {/* External link icon */}
+                    <div className="absolute bottom-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <div className="w-7 h-7 rounded-lg bg-white/90 dark:bg-slate-900/90 flex items-center justify-center shadow-md">
+                        <ExternalLink className="w-3.5 h-3.5 text-violet-600" />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Info */}
+                  <div className="p-4">
+                    <h3 className="text-sm font-medium text-foreground leading-snug line-clamp-2 mb-2">
+                      {share.video.title}
+                    </h3>
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <div className="w-5 h-5 rounded-full bg-gradient-to-br from-violet-200 to-purple-200 dark:from-violet-800 dark:to-purple-800 flex items-center justify-center">
+                          <span className="text-[8px] font-bold text-violet-700 dark:text-violet-300">
+                            {share.owner.name.charAt(0).toUpperCase()}
+                          </span>
+                        </div>
+                        <span className="text-[11px] text-muted-foreground">
+                          {share.owner.name}
+                        </span>
+                      </div>
+                      <span className="text-[10px] text-muted-foreground">
+                        {share.video._count.annotations} notes
+                      </span>
+                    </div>
+                  </div>
+                </motion.div>
+              ))}
+            </AnimatePresence>
+          </div>
+        </div>
+      )}
 
       {/* Recent activity */}
       {recentAnnotations.length > 0 && (

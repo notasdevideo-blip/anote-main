@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 
-export type View = 'dashboard' | 'annotate' | 'profile'
+export type View = 'dashboard' | 'annotate' | 'profile' | 'workspace'
 
 export interface VideoWithCounts {
   id: string
@@ -33,9 +33,11 @@ export interface Comment {
   content: string
   annotationId: string
   userId: string
+  parentId: string | null
   createdAt: string
   updatedAt: string
   user?: { id: string; name: string }
+  replies?: Comment[]
 }
 
 export interface VideoShare {
@@ -48,6 +50,27 @@ export interface VideoShare {
   isActive: boolean
   createdAt: string
   video?: { id: string; title: string; youtubeId: string; thumbnailUrl: string }
+}
+
+export interface Workspace {
+  id: string
+  name: string
+  description: string
+  ownerId: string
+  createdAt: string
+  updatedAt: string
+  _count?: { members: number; videos: number }
+  owner?: { id: string; name: string; email: string }
+  members?: WorkspaceMember[]
+}
+
+export interface WorkspaceMember {
+  id: string
+  workspaceId: string
+  userId: string
+  role: 'owner' | 'admin' | 'member'
+  createdAt: string
+  user?: { id: string; name: string; email: string }
 }
 
 export interface UserProfile {
@@ -80,6 +103,10 @@ interface AppState {
   currentAnnotations: Annotation[]
   setCurrentAnnotations: (annotations: Annotation[]) => void
 
+  // Shared video state
+  sharedVideoPermission: 'view' | 'edit' | null
+  setSharedVideoPermission: (perm: 'view' | 'edit' | null) => void
+
   comments: Record<string, Comment[]>
   setComments: (annotationId: string, comments: Comment[]) => void
   addComment: (annotationId: string, comment: Comment) => void
@@ -90,6 +117,17 @@ interface AppState {
   addShare: (share: VideoShare) => void
   removeShare: (shareId: string) => void
   updateSharePermission: (shareId: string, permission: 'view' | 'edit') => void
+
+  // Workspace state
+  workspaces: Workspace[]
+  setWorkspaces: (workspaces: Workspace[]) => void
+  addWorkspace: (workspace: Workspace) => void
+  updateWorkspace: (id: string, data: Partial<Workspace>) => void
+  removeWorkspace: (id: string) => void
+  currentWorkspace: Workspace | null
+  setCurrentWorkspace: (workspace: Workspace | null) => void
+  workspaceVideos: VideoWithCounts[]
+  setWorkspaceVideos: (videos: VideoWithCounts[]) => void
 
   sidebarOpen: boolean
   setSidebarOpen: (open: boolean) => void
@@ -113,6 +151,9 @@ export const useAppStore = create<AppState>((set) => ({
 
   currentAnnotations: [],
   setCurrentAnnotations: (currentAnnotations) => set({ currentAnnotations }),
+
+  sharedVideoPermission: null,
+  setSharedVideoPermission: (sharedVideoPermission) => set({ sharedVideoPermission }),
 
   comments: {},
   setComments: (annotationId, comments) =>
@@ -141,6 +182,27 @@ export const useAppStore = create<AppState>((set) => ({
     set((state) => ({
       shares: state.shares.map((s) => (s.id === shareId ? { ...s, permission } : s)),
     })),
+
+  workspaces: [],
+  setWorkspaces: (workspaces) => set({ workspaces }),
+  addWorkspace: (workspace) =>
+    set((state) => ({ workspaces: [workspace, ...state.workspaces] })),
+  updateWorkspace: (id, data) =>
+    set((state) => ({
+      workspaces: state.workspaces.map((w) => (w.id === id ? { ...w, ...data } : w)),
+      currentWorkspace: state.currentWorkspace?.id === id
+        ? { ...state.currentWorkspace, ...data }
+        : state.currentWorkspace,
+    })),
+  removeWorkspace: (id) =>
+    set((state) => ({
+      workspaces: state.workspaces.filter((w) => w.id !== id),
+      currentWorkspace: state.currentWorkspace?.id === id ? null : state.currentWorkspace,
+    })),
+  currentWorkspace: null,
+  setCurrentWorkspace: (workspace) => set({ currentWorkspace: workspace }),
+  workspaceVideos: [],
+  setWorkspaceVideos: (videos) => set({ workspaceVideos: videos }),
 
   sidebarOpen: true,
   setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),

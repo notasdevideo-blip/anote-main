@@ -15,6 +15,7 @@ import {
   Code,
   ChevronDown,
   Share2,
+  Users,
 } from 'lucide-react'
 import { useAppStore, type VideoWithCounts, type Annotation } from '@/store/useAppStore'
 import { apiFetch, extractYouTubeId, formatTimestamp } from '@/lib/api'
@@ -36,7 +37,11 @@ export function AnnotateView() {
     setCurrentAnnotations,
     setVideos,
     videos,
+    sharedVideoPermission,
+    setSharedVideoPermission,
   } = useAppStore()
+
+  const isReadOnly = sharedVideoPermission === 'view'
 
   const [url, setUrl] = useState('')
   const [loading, setLoading] = useState(false)
@@ -149,6 +154,11 @@ export function AnnotateView() {
       console.error(err)
     }
   }
+
+  // When navigating away from annotate view, clear shared permission
+  useEffect(() => {
+    return () => setSharedVideoPermission(null)
+  }, [])
 
   const seekTo = (time: number) => {
     const iframe = document.querySelector('iframe')
@@ -296,7 +306,8 @@ export function AnnotateView() {
                 </div>
               </div>
 
-              {/* Share button */}
+              {/* Share button (only for own videos) */}
+              {!sharedVideoPermission && (
               <button
                 onClick={() => setShareOpen(true)}
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border border-violet-100 dark:border-violet-800/30 text-violet-700 dark:text-violet-300 bg-violet-50 dark:bg-violet-900/20 hover:bg-violet-100 dark:hover:bg-violet-900/40 transition-colors"
@@ -304,6 +315,7 @@ export function AnnotateView() {
                 <Share2 className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Share</span>
               </button>
+              )}
 
               {/* Export dropdown */}
               <div className="relative flex-shrink-0" ref={exportMenuRef}>
@@ -370,7 +382,20 @@ export function AnnotateView() {
             onClose={() => setShareOpen(false)}
           />
 
+          {/* Shared video permission banner */}
+          {sharedVideoPermission && (
+            <div className="rounded-xl border border-violet-100 dark:border-violet-800/30 bg-violet-50/50 dark:bg-violet-950/20 backdrop-blur-sm p-3 flex items-center gap-2">
+              <div className="w-6 h-6 rounded-lg bg-violet-100 dark:bg-violet-900/30 flex items-center justify-center flex-shrink-0">
+                <Users className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
+              </div>
+              <p className="text-xs text-violet-700 dark:text-violet-300">
+                You are viewing a shared video with <strong>{sharedVideoPermission}</strong> permission.
+              </p>
+            </div>
+          )}
+
           {/* Add annotation */}
+          {!isReadOnly && (
           <div className="rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white/80 dark:bg-slate-950/40 backdrop-blur-sm p-4">
             <div className="flex items-center gap-2 mb-3">
               <PlusCircle className="w-4 h-4 text-violet-500" />
@@ -411,8 +436,9 @@ export function AnnotateView() {
               </div>
             </div>
           </div>
-        </div>
+          )}
 
+        </div>
         {/* Annotations column */}
         <div className="lg:col-span-2">
           <div className="sticky top-20">
@@ -465,9 +491,11 @@ export function AnnotateView() {
                       content={annotation.content}
                       timestamp={annotation.timestamp}
                       category={annotation.category}
+                      commentCount={annotation._count?.comments}
                       onTimestampClick={() => seekTo(annotation.timestamp)}
-                      onEdit={handleEditAnnotation}
-                      onDelete={handleDeleteAnnotation}
+                      onEdit={isReadOnly ? undefined : handleEditAnnotation}
+                      onDelete={isReadOnly ? undefined : handleDeleteAnnotation}
+                      readOnly={isReadOnly}
                     />
                   ))}
                 </AnimatePresence>

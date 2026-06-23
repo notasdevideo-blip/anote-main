@@ -11,7 +11,7 @@ export async function GET(
     return NextResponse.json({ error: 'User ID required' }, { status: 400 })
   }
 
-  // Verify the annotation exists and the user has access (either owner or via share)
+  // Verify the annotation exists and the user has access
   const annotation = await db.annotation.findUnique({
     where: { id: annotationId },
     include: {
@@ -23,20 +23,15 @@ export async function GET(
     return NextResponse.json({ error: 'Annotation not found' }, { status: 404 })
   }
 
-  // Allow access if user owns the annotation, owns the video, or has a share
   const user = await db.user.findUnique({ where: { id: userId } })
-  const hasAccess =
-    annotation.userId === userId ||
-    annotation.video.userId === userId ||
-    (user
-      ? await db.videoShare.exists({
-          where: {
-            videoId: annotation.videoId,
-            sharedWithEmail: user.email,
-            isActive: true,
-          },
-        }).catch(() => false)
-      : false)
+  let hasAccess = annotation.userId === userId || annotation.video.userId === userId
+  if (!hasAccess && user) {
+    const share = await db.videoShare.findFirst({
+      where: { videoId: annotation.videoId, sharedWithEmail: user.email, isActive: true },
+      select: { id: true },
+    })
+    hasAccess = !!share
+  }
 
   if (!hasAccess) {
     return NextResponse.json({ error: 'Access denied' }, { status: 403 })
@@ -50,7 +45,20 @@ export async function GET(
     orderBy: { createdAt: 'asc' },
   })
 
-  return NextResponse.json(comments)
+  // Build threaded structure: top-level comments with nested replies
+  const commentMap = new Map(comments.map((c) => [c.id, { ...c, replies: [] as typeof comments }]))
+  const threaded: typeof comments = []
+
+  for (const comment of comments) {
+    const entry = commentMap.get(comment.id)!
+    if (comment.parentId && commentMap.has(comment.parentId)) {
+      commentMap.get(comment.parentId)!.replies.push(entry)
+    } else {
+      threaded.push(entry)
+    }
+  }
+
+  return NextResponse.json(threaded)
 }
 
 export async function POST(
@@ -64,10 +72,20 @@ export async function POST(
   }
 
   const body = await req.json()
-  const { content } = body
+  const { content, parentId } = body
 
   if (!content || typeof content !== 'string' || content.trim().length === 0) {
     return NextResponse.json({ error: 'Comment content is required' }, { status: 400 })
+  }
+
+  // Validate parentId if provided
+  if (parentId) {
+    const parentComment = await db.comment.findFirst({
+      where: { id: parentId, annotationId },
+    })
+    if (!parentComment) {
+      return NextResponse.json({ error: 'Parent comment not found' }, { status: 400 })
+    }
   }
 
   const annotation = await db.annotation.findUnique({
@@ -79,35 +97,25 @@ export async function POST(
     return NextResponse.json({ error: 'Annotation not found' }, { status: 404 })
   }
 
-  // Check edit permission (owner, video owner, or shared with edit)
+  // Check access permission
   const user = await db.user.findUnique({ where: { id: userId } })
   const isOwner = annotation.video.userId === userId
   const isAnnotationAuthor = annotation.userId === userId
-  const hasEditShare = user
-    ? await db.videoShare.exists({
-        where: {
-          videoId: annotation.videoId,
-          sharedWithEmail: user.email,
-          permission: 'edit',
-          isActive: true,
-        },
-      }).catch(() => false)
-    : false
+  let hasShare = false
+  if (!isOwner && !isAnnotationAuthor && user) {
+    const share = await db.videoShare.findFirst({
+      where: {
+        videoId: annotation.videoId,
+        sharedWithEmail: user.email,
+        isActive: true,
+      },
+      select: { id: true },
+    })
+    hasShare = !!share
+  }
 
-  if (!isOwner && !isAnnotationAuthor && !hasEditShare) {
-    // Check if user has at least view access
-    const hasViewShare = user
-      ? await db.videoShare.exists({
-          where: {
-            videoId: annotation.videoId,
-            sharedWithEmail: user.email,
-            isActive: true,
-          },
-        }).catch(() => false)
-      : false
-    if (!hasViewShare) {
-      return NextResponse.json({ error: 'Access denied' }, { status: 403 })
-    }
+  if (!isOwner && !isAnnotationAuthor && !hasShare) {
+    return NextResponse.json({ error: 'Access denied' }, { status: 403 })
   }
 
   const comment = await db.comment.create({
@@ -115,6 +123,7 @@ export async function POST(
       content: content.trim(),
       annotationId,
       userId,
+      parentId: parentId || null,
     },
     include: {
       user: { select: { id: true, name: true } },

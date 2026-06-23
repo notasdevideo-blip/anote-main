@@ -21,6 +21,8 @@ model User {
   comments        Comment[]
   sharesOwned     VideoShare[] @relation("SharesOwned")
   sharesReceived  VideoShare[] @relation("SharedWith")
+  ownedWorkspaces Workspace[]  @relation("WorkspaceOwner")
+  memberships     WorkspaceMember[]
 }
 
 model Video {
@@ -30,10 +32,12 @@ model Video {
   title       String
   thumbnailUrl String  @default("")
   userId      String
+  workspaceId String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   user        User        @relation(fields: [userId], references: [id])
+  workspace   Workspace?  @relation(fields: [workspaceId], references: [id])
   annotations Annotation[]
   shares      VideoShare[]
 }
@@ -70,13 +74,43 @@ model Annotation {
 }
 
 model Comment {
-  id           String   @id @default(cuid())
+  id           String    @id @default(cuid())
   content      String
   annotationId String
   userId       String
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  parentId     String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
   annotation  Annotation @relation(fields: [annotationId], references: [id], onDelete: Cascade)
   user        User       @relation(fields: [userId], references: [id])
+  parent      Comment?   @relation("CommentReplies", fields: [parentId], references: [id])
+  replies     Comment[]  @relation("CommentReplies")
+}
+
+model Workspace {
+  id          String   @id @default(cuid())
+  name        String
+  description String   @default("")
+  ownerId     String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  owner   User               @relation("WorkspaceOwner", fields: [ownerId], references: [id])
+  members WorkspaceMember[]
+  videos  Video[]
+}
+
+model WorkspaceMember {
+  id         String   @id @default(cuid())
+  workspaceId String
+  userId     String
+  role       String   @default("member")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id])
+
+  @@unique([workspaceId, userId])
 }
