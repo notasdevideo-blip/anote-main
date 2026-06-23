@@ -2,6 +2,33 @@ import { create } from 'zustand'
 
 export type View = 'dashboard' | 'annotate' | 'profile' | 'workspace'
 
+export interface PlaylistVideoItem {
+  id: string
+  playlistId: string
+  videoId: string
+  sortOrder: number
+  createdAt: string
+  video: {
+    id: string
+    youtubeId: string
+    youtubeUrl?: string
+    title: string
+    thumbnailUrl: string
+    _count: { annotations: number }
+  }
+}
+
+export interface Playlist {
+  id: string
+  name: string
+  description: string
+  userId: string
+  createdAt: string
+  updatedAt: string
+  _count?: { items: number }
+  items?: PlaylistVideoItem[]
+}
+
 export interface VideoWithCounts {
   id: string
   youtubeUrl: string
@@ -129,6 +156,17 @@ interface AppState {
   workspaceVideos: VideoWithCounts[]
   setWorkspaceVideos: (videos: VideoWithCounts[]) => void
 
+  // Playlist state
+  playlists: Playlist[]
+  setPlaylists: (playlists: Playlist[]) => void
+  addPlaylist: (playlist: Playlist) => void
+  updatePlaylist: (id: string, data: Partial<Playlist>) => void
+  removePlaylist: (id: string) => void
+  currentPlaylist: Playlist | null
+  setCurrentPlaylist: (playlist: Playlist | null) => void
+  playlistVideoIndex: number
+  setPlaylistVideoIndex: (index: number) => void
+
   sidebarOpen: boolean
   setSidebarOpen: (open: boolean) => void
 }
@@ -203,6 +241,27 @@ export const useAppStore = create<AppState>((set) => ({
   setCurrentWorkspace: (workspace) => set({ currentWorkspace: workspace }),
   workspaceVideos: [],
   setWorkspaceVideos: (videos) => set({ workspaceVideos: videos }),
+
+  playlists: [],
+  setPlaylists: (playlists) => set({ playlists }),
+  addPlaylist: (playlist) =>
+    set((state) => ({ playlists: [playlist, ...state.playlists] })),
+  updatePlaylist: (id, data) =>
+    set((state) => ({
+      playlists: state.playlists.map((p) => (p.id === id ? { ...p, ...data } : p)),
+      currentPlaylist: state.currentPlaylist?.id === id
+        ? { ...state.currentPlaylist, ...data }
+        : state.currentPlaylist,
+    })),
+  removePlaylist: (id) =>
+    set((state) => ({
+      playlists: state.playlists.filter((p) => p.id !== id),
+      currentPlaylist: state.currentPlaylist?.id === id ? null : state.currentPlaylist,
+    })),
+  currentPlaylist: null,
+  setCurrentPlaylist: (playlist) => set({ currentPlaylist: playlist }),
+  playlistVideoIndex: 0,
+  setPlaylistVideoIndex: (index) => set({ playlistVideoIndex: index }),
 
   sidebarOpen: true,
   setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),

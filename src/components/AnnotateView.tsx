@@ -26,6 +26,7 @@ import { AnnotationItem } from '@/components/AnnotationItem'
 import { TagSelector } from '@/components/TagSelector'
 import { TagFilterBar } from '@/components/TagFilterBar'
 import { ShareDialog } from '@/components/ShareDialog'
+import { PlaylistBar } from '@/components/PlaylistBar'
 
 export function AnnotateView() {
   const {
@@ -39,6 +40,9 @@ export function AnnotateView() {
     videos,
     sharedVideoPermission,
     setSharedVideoPermission,
+    currentPlaylist,
+    setCurrentPlaylist,
+    setPlaylistVideoIndex,
   } = useAppStore()
 
   const isReadOnly = sharedVideoPermission === 'view'
@@ -260,15 +264,27 @@ export function AnnotateView() {
   // Annotation view
   return (
     <div className="space-y-6">
+      {/* Playlist bar */}
+      {currentPlaylist && (
+        <div className="mb-4">
+          <PlaylistBar />
+        </div>
+      )}
+
       {/* Back button */}
       <button
         onClick={() => {
-          setCurrentVideo(null)
-          setView('dashboard')
+          if (currentPlaylist) {
+            setCurrentPlaylist(null)
+            setPlaylistVideoIndex(0)
+          } else {
+            setCurrentVideo(null)
+            setView('dashboard')
+          }
         }}
         className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
       >
-        <ArrowLeft className="w-4 h-4" /> Back to dashboard
+        <ArrowLeft className="w-4 h-4" /> {currentPlaylist ? 'Exit playlist' : 'Back to dashboard'}
       </button>
 
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">

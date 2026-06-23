@@ -6,6 +6,7 @@ import { Plus, Search, PlayCircle, TrendingUp, Sparkles, Users, Eye, Pencil, Ext
 import { useAppStore, type VideoWithCounts, type Annotation } from '@/store/useAppStore'
 import { apiFetch, formatTimestamp, timeAgo } from '@/lib/api'
 import { VideoCard } from '@/components/VideoCard'
+import { PlaylistManager } from '@/components/PlaylistManager'
 import { TimestampBadge } from '@/components/TimestampBadge'
 import { TagBadge } from '@/components/TagBadge'
 import { cn } from '@/lib/utils'
@@ -233,6 +234,9 @@ export function Dashboard() {
           </div>
         </div>
       )}
+
+      {/* Playlists section */}
+      <PlaylistManager videos={videos} openVideo={openVideo} />
 
       {/* Recent activity */}
       {recentAnnotations.length > 0 && (
