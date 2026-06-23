@@ -12,11 +12,15 @@ export async function PUT(
   }
 
   const body = await req.json()
-  const { content, timestamp } = body
+  const { content, timestamp, category } = body
 
   const annotation = await db.annotation.updateMany({
     where: { id, userId },
-    data: { ...(content !== undefined && { content }), ...(timestamp !== undefined && { timestamp }) },
+    data: {
+      ...(content !== undefined && { content }),
+      ...(timestamp !== undefined && { timestamp }),
+      ...(category !== undefined && { category }),
+    },
   })
 
   if (annotation.count === 0) {

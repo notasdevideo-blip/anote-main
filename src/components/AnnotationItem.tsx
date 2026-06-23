@@ -4,14 +4,17 @@ import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { Pencil, Trash2, Check, X } from 'lucide-react'
 import { TimestampBadge } from './TimestampBadge'
+import { TagBadge } from './TagBadge'
+import { TagSelector } from './TagSelector'
 import { cn } from '@/lib/utils'
 
 interface AnnotationItemProps {
   id: string
   content: string
   timestamp: number
+  category?: string
   onTimestampClick?: () => void
-  onEdit?: (id: string, content: string) => void
+  onEdit?: (id: string, content: string, category: string) => void
   onDelete?: (id: string) => void
   className?: string
 }
@@ -20,6 +23,7 @@ export function AnnotationItem({
   id,
   content,
   timestamp,
+  category = 'note',
   onTimestampClick,
   onEdit,
   onDelete,
@@ -27,16 +31,18 @@ export function AnnotationItem({
 }: AnnotationItemProps) {
   const [editing, setEditing] = useState(false)
   const [editContent, setEditContent] = useState(content)
+  const [editCategory, setEditCategory] = useState(category)
 
   const handleSave = () => {
     if (editContent.trim()) {
-      onEdit?.(id, editContent.trim())
+      onEdit?.(id, editContent.trim(), editCategory)
       setEditing(false)
     }
   }
 
   const handleCancel = () => {
     setEditContent(content)
+    setEditCategory(category)
     setEditing(false)
   }
 
@@ -61,7 +67,8 @@ export function AnnotationItem({
         </div>
         <div className="flex-1 min-w-0">
           {editing ? (
-            <div className="space-y-2">
+            <div className="space-y-3">
+              <TagSelector value={editCategory} onChange={setEditCategory} />
               <textarea
                 value={editContent}
                 onChange={(e) => setEditContent(e.target.value)}
@@ -85,9 +92,14 @@ export function AnnotationItem({
               </div>
             </div>
           ) : (
-            <p className="text-sm leading-relaxed text-foreground/90 whitespace-pre-wrap break-words">
-              {content}
-            </p>
+            <>
+              <div className="mb-1.5">
+                <TagBadge categoryId={category} compact />
+              </div>
+              <p className="text-sm leading-relaxed text-foreground/90 whitespace-pre-wrap break-words">
+                {content}
+              </p>
+            </>
           )}
         </div>
         {!editing && (onEdit || onDelete) && (

@@ -1,5 +1,6 @@
 import { formatTimestamp } from './api'
 import type { Annotation } from '@/store/useAppStore'
+import { getTagById } from './tags'
 
 interface ExportOptions {
   videoTitle: string
@@ -42,7 +43,8 @@ export function generateMarkdown({ videoTitle, youtubeId, annotations, exportDat
   sorted.forEach((annotation, index) => {
     const ts = formatTimestamp(annotation.timestamp)
     const link = youtubeLinkAtTime(youtubeId, annotation.timestamp)
-    md += `### ${index + 1}. [${ts}](${link})\n\n`
+    const tag = getTagById(annotation.category)
+    md += `### ${index + 1}. [${ts}](${link}) ${tag.icon} ${tag.label}\n\n`
     md += `${annotation.content}\n\n`
     md += `> [Jump to ${ts}](${link})\n\n`
     if (index < sorted.length - 1) {
@@ -74,7 +76,8 @@ export function generatePlainText({ videoTitle, youtubeId, annotations, exportDa
   sorted.forEach((annotation, index) => {
     const ts = formatTimestamp(annotation.timestamp)
     const link = youtubeLinkAtTime(youtubeId, annotation.timestamp)
-    text += `[${ts}]  ${annotation.content}\n`
+    const tag = getTagById(annotation.category)
+    text += `[${ts}]  [${tag.label}]  ${annotation.content}\n`
     text += `         ${link}\n`
     if (index < sorted.length - 1) {
       text += `\n${'·'.repeat(40)}\n\n`
@@ -122,6 +125,7 @@ export function generateHtml({ videoTitle, youtubeId, annotations, exportDate }:
   }
   .ts:hover { background: #ede9fe; }
   .note { font-size: 0.95rem; color: #374151; white-space: pre-wrap; word-break: break-word; }
+  .tag { display: inline-block; font-size: 0.7rem; font-weight: 600; color: #7c3aed; background: #f5f3ff; padding: 0.1rem 0.5rem; border-radius: 4px; margin-left: 0.5rem; vertical-align: middle; }
   .footer { text-align: center; font-size: 0.75rem; color: #9ca3af; margin-top: 2rem; }
   .footer a { color: #7c3aed; text-decoration: none; }
   .count-badge {
@@ -147,8 +151,10 @@ export function generateHtml({ videoTitle, youtubeId, annotations, exportDate }:
     sorted.forEach((annotation) => {
       const ts = formatTimestamp(annotation.timestamp)
       const link = youtubeLinkAtTime(youtubeId, annotation.timestamp)
+      const tag = getTagById(annotation.category)
       html += `  <div class="annotation">
     <a class="ts" href="${link}" target="_blank" title="Jump to ${ts}">&#9654; ${ts}</a>
+    <span class="tag">${tag.icon} ${escapeHtml(tag.label)}</span>
     <p class="note">${escapeHtml(annotation.content)}</p>
   </div>\n`
     })

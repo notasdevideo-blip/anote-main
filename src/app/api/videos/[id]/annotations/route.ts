@@ -30,7 +30,7 @@ export async function POST(
   }
 
   const body = await req.json()
-  const { content, timestamp } = body
+  const { content, timestamp, category } = body
 
   if (!content || timestamp === undefined) {
     return NextResponse.json({ error: 'Content and timestamp required' }, { status: 400 })
@@ -42,7 +42,7 @@ export async function POST(
   }
 
   const annotation = await db.annotation.create({
-    data: { content, timestamp, videoId, userId },
+    data: { content, timestamp, category: category || 'note', videoId, userId },
   })
 
   return NextResponse.json(annotation, { status: 201 })

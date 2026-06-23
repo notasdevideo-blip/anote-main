@@ -7,6 +7,7 @@ import { useAppStore, type VideoWithCounts, type Annotation } from '@/store/useA
 import { apiFetch, formatTimestamp, timeAgo } from '@/lib/api'
 import { VideoCard } from '@/components/VideoCard'
 import { TimestampBadge } from '@/components/TimestampBadge'
+import { TagBadge } from '@/components/TagBadge'
 
 export function Dashboard() {
   const { videos, setVideos, setView, setCurrentVideo, userId } = useAppStore()
@@ -106,6 +107,7 @@ export function Dashboard() {
                   className="flex items-center gap-3 px-4 py-2.5 rounded-xl bg-white/60 dark:bg-slate-950/40 border border-violet-50 dark:border-violet-800/10"
                 >
                   <TimestampBadge seconds={a.timestamp} />
+                  <TagBadge categoryId={a.category || 'note'} compact />
                   <p className="text-sm text-foreground/80 truncate flex-1">{a.content}</p>
                   <span className="text-xs text-muted-foreground flex-shrink-0">{timeAgo(a.createdAt)}</span>
                 </motion.div>

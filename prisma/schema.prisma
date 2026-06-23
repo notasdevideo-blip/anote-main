@@ -16,8 +16,11 @@ model User {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  videos      Video[]
-  annotations Annotation[]
+  videos          Video[]
+  annotations     Annotation[]
+  comments        Comment[]
+  sharesOwned     VideoShare[] @relation("SharesOwned")
+  sharesReceived  VideoShare[] @relation("SharedWith")
 }
 
 model Video {
@@ -32,17 +35,48 @@ model Video {
 
   user        User        @relation(fields: [userId], references: [id])
   annotations Annotation[]
+  shares      VideoShare[]
+}
+
+model VideoShare {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  videoId   String
+  ownerId   String
+  sharedWithEmail String
+  permission String  @default("view")
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  video    Video @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  owner    User  @relation("SharesOwned", fields: [ownerId], references: [id])
+  sharedWith User? @relation("SharedWith", fields: [sharedWithEmail], references: [email])
 }
 
 model Annotation {
   id        String   @id @default(cuid())
   content   String
+  category  String   @default("note")
   timestamp Float
   videoId   String
   userId    String
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  video Video @relation(fields: [videoId], references: [id])
-  user  User  @relation(fields: [userId], references: [id])
+  video    Video     @relation(fields: [videoId], references: [id])
+  user     User      @relation(fields: [userId], references: [id])
+  comments Comment[]
+}
+
+model Comment {
+  id           String   @id @default(cuid())
+  content      String
+  annotationId String
+  userId       String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  annotation  Annotation @relation(fields: [annotationId], references: [id], onDelete: Cascade)
+  user        User       @relation(fields: [userId], references: [id])
 }

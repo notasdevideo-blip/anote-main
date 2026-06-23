@@ -7,6 +7,7 @@ import { useAppStore, type Annotation } from '@/store/useAppStore'
 import { apiFetch, timeAgo } from '@/lib/api'
 import { ProfileHeader } from '@/components/ProfileHeader'
 import { TimestampBadge } from '@/components/TimestampBadge'
+import { TagBadge } from '@/components/TagBadge'
 
 export function ProfileView() {
   const { userId, user, setUser, setView, setCurrentVideo } = useAppStore()
@@ -140,6 +141,7 @@ export function ProfileView() {
               >
                 <div className="flex items-start gap-3">
                   <TimestampBadge seconds={annotation.timestamp} />
+                  <TagBadge categoryId={annotation.category || 'note'} compact />
                   <div className="flex-1 min-w-0">
                     <p className="text-sm text-foreground/90 leading-relaxed line-clamp-2">
                       {annotation.content}

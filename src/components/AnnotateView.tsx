@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   Link,
@@ -14,6 +14,7 @@ import {
   FileType,
   Code,
   ChevronDown,
+  Share2,
 } from 'lucide-react'
 import { useAppStore, type VideoWithCounts, type Annotation } from '@/store/useAppStore'
 import { apiFetch, extractYouTubeId, formatTimestamp } from '@/lib/api'
@@ -21,6 +22,9 @@ import { exportAnnotations, type ExportFormat } from '@/lib/export'
 import { YouTubePlayer } from '@/components/YouTubePlayer'
 import { AnnotationTimeline } from '@/components/AnnotationTimeline'
 import { AnnotationItem } from '@/components/AnnotationItem'
+import { TagSelector } from '@/components/TagSelector'
+import { TagFilterBar } from '@/components/TagFilterBar'
+import { ShareDialog } from '@/components/ShareDialog'
 
 export function AnnotateView() {
   const {
@@ -37,16 +41,22 @@ export function AnnotateView() {
   const [url, setUrl] = useState('')
   const [loading, setLoading] = useState(false)
   const [newAnnotation, setNewAnnotation] = useState('')
+  const [newCategory, setNewCategory] = useState('note')
   const [currentTime, setCurrentTime] = useState(0)
   const [saving, setSaving] = useState(false)
   const [videoLoading, setVideoLoading] = useState(false)
   const [videoDuration, setVideoDuration] = useState(0)
   const [exportOpen, setExportOpen] = useState(false)
+  const [shareOpen, setShareOpen] = useState(false)
+  const [filterTag, setFilterTag] = useState<string | null>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const exportMenuRef = useRef<HTMLDivElement>(null)
 
-  const isExistingVideo = !!currentVideo
+  const filteredAnnotations = useMemo(() => {
+    if (!filterTag) return currentAnnotations
+    return currentAnnotations.filter((a) => a.category === filterTag)
+  }, [currentAnnotations, filterTag])
 
   const loadVideoAnnotations = useCallback(async (videoId: string) => {
     if (!userId) return
@@ -85,12 +95,10 @@ export function AnnotateView() {
       setCurrentVideo(video)
       setCurrentAnnotations([])
 
-      // Update the videos list
       if (!videos.find((v) => v.id === video.id)) {
         setVideos([video, ...videos])
       }
 
-      // Fetch annotations for existing video
       try {
         const annotations = await apiFetch(`/api/videos/${video.id}/annotations`)
         setCurrentAnnotations(annotations)
@@ -109,7 +117,7 @@ export function AnnotateView() {
       setSaving(true)
       const annotation = await apiFetch(`/api/videos/${currentVideo.id}/annotations`, {
         method: 'POST',
-        body: JSON.stringify({ content: newAnnotation.trim(), timestamp: currentTime }),
+        body: JSON.stringify({ content: newAnnotation.trim(), timestamp: currentTime, category: newCategory }),
       })
 
       setCurrentAnnotations([...currentAnnotations, annotation])
@@ -121,11 +129,11 @@ export function AnnotateView() {
     }
   }
 
-  const handleEditAnnotation = async (id: string, content: string) => {
+  const handleEditAnnotation = async (id: string, content: string, category: string) => {
     try {
       const updated = await apiFetch(`/api/annotations/${id}`, {
         method: 'PUT',
-        body: JSON.stringify({ content }),
+        body: JSON.stringify({ content, category }),
       })
       setCurrentAnnotations(currentAnnotations.map((a) => (a.id === id ? updated : a)))
     } catch (err) {
@@ -159,7 +167,6 @@ export function AnnotateView() {
     }
   }
 
-  // Close export menu on outside click
   useEffect(() => {
     if (!exportOpen) return
     const handler = (e: MouseEvent) => {
@@ -289,6 +296,15 @@ export function AnnotateView() {
                 </div>
               </div>
 
+              {/* Share button */}
+              <button
+                onClick={() => setShareOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border border-violet-100 dark:border-violet-800/30 text-violet-700 dark:text-violet-300 bg-violet-50 dark:bg-violet-900/20 hover:bg-violet-100 dark:hover:bg-violet-900/40 transition-colors"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Share</span>
+              </button>
+
               {/* Export dropdown */}
               <div className="relative flex-shrink-0" ref={exportMenuRef}>
                 <button
@@ -306,6 +322,7 @@ export function AnnotateView() {
 
                 <AnimatePresence>
                   {exportOpen && (
+                
                     <motion.div
                       initial={{ opacity: 0, y: -4, scale: 0.95 }}
                       animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -319,51 +336,39 @@ export function AnnotateView() {
                           Export as
                         </p>
                       </div>
-                      <button
-                        onClick={() => handleExport('html')}
-                        className="w-full flex items-center gap-3 px-3 py-2.5 text-sm text-foreground hover:bg-violet-50 dark:hover:bg-violet-900/20 transition-colors text-left"
-                        role="menuitem"
-                      >
-                        <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-violet-500 to-purple-500 flex items-center justify-center flex-shrink-0">
-                          <Code className="w-4 h-4 text-white" />
-                        </div>
-                        <div>
-                          <p className="text-sm font-medium">HTML Document</p>
-                          <p className="text-[10px] text-muted-foreground">Styled, clickable links</p>
-                        </div>
-                      </button>
-                      <button
-                        onClick={() => handleExport('markdown')}
-                        className="w-full flex items-center gap-3 px-3 py-2.5 text-sm text-foreground hover:bg-violet-50 dark:hover:bg-violet-900/20 transition-colors text-left"
-                        role="menuitem"
-                      >
-                        <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-slate-600 to-slate-700 flex items-center justify-center flex-shrink-0">
-                          <FileType className="w-4 h-4 text-white" />
-                        </div>
-                        <div>
-                          <p className="text-sm font-medium">Markdown</p>
-                          <p className="text-[10px] text-muted-foreground">Great for notes & sharing</p>
-                        </div>
-                      </button>
-                      <button
-                        onClick={() => handleExport('text')}
-                        className="w-full flex items-center gap-3 px-3 py-2.5 text-sm text-foreground hover:bg-violet-50 dark:hover:bg-violet-900/20 transition-colors text-left"
-                        role="menuitem"
-                      >
-                        <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-amber-500 to-orange-500 flex items-center justify-center flex-shrink-0">
-                          <FileText className="w-4 h-4 text-white" />
-                        </div>
-                        <div>
-                          <p className="text-sm font-medium">Plain Text</p>
-                          <p className="text-[10px] text-muted-foreground">Universal compatibility</p>
-                        </div>
-                      </button>
+                      {([
+                        { format: 'html' as ExportFormat, icon: Code, label: 'HTML Document', desc: 'Styled, clickable links', from: 'from-violet-500', to: 'to-purple-500' },
+                        { format: 'markdown' as ExportFormat, icon: FileType, label: 'Markdown', desc: 'Great for notes & sharing', from: 'from-slate-600', to: 'to-slate-700' },
+                        { format: 'text' as ExportFormat, icon: FileText, label: 'Plain Text', desc: 'Universal compatibility', from: 'from-amber-500', to: 'to-orange-500' },
+                      ]).map((item) => (
+                        <button
+                          key={item.format}
+                          onClick={() => handleExport(item.format)}
+                          className="w-full flex items-center gap-3 px-3 py-2.5 text-sm text-foreground hover:bg-violet-50 dark:hover:bg-violet-900/20 transition-colors text-left"
+                          role="menuitem"
+                        >
+                          <div className={`w-8 h-8 rounded-lg bg-gradient-to-br ${item.from} ${item.to} flex items-center justify-center flex-shrink-0`}>
+                            <item.icon className="w-4 h-4 text-white" />
+                          </div>
+                          <div>
+                            <p className="text-sm font-medium">{item.label}</p>
+                            <p className="text-[10px] text-muted-foreground">{item.desc}</p>
+                          </div>
+                        </button>
+                      ))}
                     </motion.div>
                   )}
                 </AnimatePresence>
               </div>
             </div>
           </div>
+
+          {/* Share dialog */}
+          <ShareDialog
+            videoId={currentVideo.id}
+            open={shareOpen}
+            onClose={() => setShareOpen(false)}
+          />
 
           {/* Add annotation */}
           <div className="rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white/80 dark:bg-slate-950/40 backdrop-blur-sm p-4">
@@ -374,6 +379,12 @@ export function AnnotateView() {
                 at <span className="font-mono text-violet-600 dark:text-violet-400">{formatTimestamp(currentTime)}</span>
               </span>
             </div>
+
+            {/* Tag selector */}
+            <div className="mb-3">
+              <TagSelector value={newCategory} onChange={setNewCategory} />
+            </div>
+
             <div className="flex gap-2">
               <textarea
                 ref={inputRef}
@@ -405,13 +416,22 @@ export function AnnotateView() {
         {/* Annotations column */}
         <div className="lg:col-span-2">
           <div className="sticky top-20">
-            <div className="flex items-center gap-2 mb-4">
+            <div className="flex items-center gap-2 mb-3">
               <GripVertical className="w-4 h-4 text-violet-400" />
               <h3 className="text-sm font-semibold text-foreground">Annotations</h3>
-              <span className="text-xs text-muted-foreground">({currentAnnotations.length})</span>
+              <span className="text-xs text-muted-foreground">({filteredAnnotations.length})</span>
             </div>
 
-            <div ref={listRef} className="space-y-3 max-h-[calc(100vh-12rem)] overflow-y-auto pr-1 scrollbar-thin">
+            {/* Tag filter bar */}
+            <div className="mb-4">
+              <TagFilterBar
+                selectedTag={filterTag}
+                onSelectTag={setFilterTag}
+                annotations={currentAnnotations}
+              />
+            </div>
+
+            <div ref={listRef} className="space-y-3 max-h-[calc(100vh-14rem)] overflow-y-auto pr-1 scrollbar-thin">
               {videoLoading ? (
                 <>
                   {[1, 2, 3].map((i) => (
@@ -422,26 +442,29 @@ export function AnnotateView() {
                     </div>
                   ))}
                 </>
-              ) : currentAnnotations.length === 0 ? (
+              ) : filteredAnnotations.length === 0 ? (
                 <motion.div
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   className="text-center py-12"
                 >
                   <MessageSquare className="w-8 h-8 text-violet-300 mx-auto mb-3" />
-                  <p className="text-sm text-muted-foreground">No annotations yet</p>
+                  <p className="text-sm text-muted-foreground">
+                    {filterTag ? 'No annotations match this filter' : 'No annotations yet'}
+                  </p>
                   <p className="text-xs text-muted-foreground mt-1">
-                    Play the video and add your first note
+                    {filterTag ? 'Try selecting a different category' : 'Play the video and add your first note'}
                   </p>
                 </motion.div>
               ) : (
                 <AnimatePresence>
-                  {currentAnnotations.map((annotation) => (
+                  {filteredAnnotations.map((annotation) => (
                     <AnnotationItem
                       key={annotation.id}
                       id={annotation.id}
                       content={annotation.content}
                       timestamp={annotation.timestamp}
+                      category={annotation.category}
                       onTimestampClick={() => seekTo(annotation.timestamp)}
                       onEdit={handleEditAnnotation}
                       onDelete={handleDeleteAnnotation}
