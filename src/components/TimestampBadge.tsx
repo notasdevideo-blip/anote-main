@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useRef, useEffect, useCallback } from 'react'
+import { useState, useRef, useCallback } from 'react'
 import { Pencil } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -55,7 +55,6 @@ export function TimestampBadge({ seconds, endTime, onClick, editable, onTimeChan
   const [editEnd, setEditEnd] = useState('')
   const startRef = useRef<HTMLInputElement>(null)
   const endRef = useRef<HTMLInputElement>(null)
-  const blurTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const hasEnd = endTime != null && endTime > seconds
 
@@ -69,26 +68,26 @@ export function TimestampBadge({ seconds, endTime, onClick, editable, onTimeChan
 
   const exitEdit = useCallback(() => {
     setEditing(false)
-    if (blurTimerRef.current) {
-      clearTimeout(blurTimerRef.current)
-      blurTimerRef.current = null
-    }
   }, [])
 
-  const commitEdit = useCallback(() => {
-    if (blurTimerRef.current) {
-      clearTimeout(blurTimerRef.current)
-      blurTimerRef.current = null
-    }
+  // Use refs for values so commitEdit never goes stale
+  const editStartRef = useRef(editStart)
+  const editEndRef = useRef(editEnd)
+  editStartRef.current = editStart
+  editEndRef.current = editEnd
 
-    const newStart = fromLabel(editStart)
+  const commitEdit = useCallback(() => {
+    const startVal = editStartRef.current
+    const endVal = editEndRef.current
+
+    const newStart = fromLabel(startVal)
     if (newStart === null || newStart < 0) {
       exitEdit()
       return
     }
 
-    const endEmpty = editEnd.trim() === ''
-    const newEnd = endEmpty ? null : fromLabel(editEnd)
+    const endEmpty = endVal.trim() === ''
+    const newEnd = endEmpty ? null : fromLabel(endVal)
 
     if (newEnd !== null && newEnd <= newStart) {
       exitEdit()
@@ -97,14 +96,19 @@ export function TimestampBadge({ seconds, endTime, onClick, editable, onTimeChan
 
     onTimeChange?.(newStart, newEnd)
     exitEdit()
-  }, [editStart, editEnd, onTimeChange, exitEdit])
+  }, [onTimeChange, exitEdit])
 
-  // Cleanup on unmount
-  useEffect(() => {
-    return () => {
-      if (blurTimerRef.current) clearTimeout(blurTimerRef.current)
-    }
-  }, [])
+  const handleStartBlur = (e: React.FocusEvent) => {
+    // If focus moved to the end input, don't commit
+    if (e.relatedTarget === endRef.current) return
+    commitEdit()
+  }
+
+  const handleEndBlur = (e: React.FocusEvent) => {
+    // If focus moved to the start input, don't commit
+    if (e.relatedTarget === startRef.current) return
+    commitEdit()
+  }
 
   const handleStartKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter') {
@@ -132,20 +136,6 @@ export function TimestampBadge({ seconds, endTime, onClick, editable, onTimeChan
       e.preventDefault()
       startRef.current?.focus()
       startRef.current?.select()
-    }
-  }
-
-  const handleBlur = () => {
-    blurTimerRef.current = setTimeout(() => {
-      blurTimerRef.current = null
-      commitEdit()
-    }, 150)
-  }
-
-  const handleFocus = () => {
-    if (blurTimerRef.current) {
-      clearTimeout(blurTimerRef.current)
-      blurTimerRef.current = null
     }
   }
 
@@ -178,8 +168,7 @@ export function TimestampBadge({ seconds, endTime, onClick, editable, onTimeChan
           type="text"
           value={editStart}
           onChange={(e) => setEditStart(formatAsYouType(e.target.value))}
-          onBlur={handleBlur}
-          onFocus={handleFocus}
+          onBlur={handleStartBlur}
           onKeyDown={handleStartKeyDown}
           autoFocus
           maxLength={5}
@@ -192,8 +181,7 @@ export function TimestampBadge({ seconds, endTime, onClick, editable, onTimeChan
           type="text"
           value={editEnd}
           onChange={(e) => setEditEnd(formatAsYouType(e.target.value))}
-          onBlur={handleBlur}
-          onFocus={handleFocus}
+          onBlur={handleEndBlur}
           onKeyDown={handleEndKeyDown}
           maxLength={5}
           placeholder="--:--"
