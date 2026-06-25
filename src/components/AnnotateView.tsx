@@ -62,6 +62,48 @@ export function AnnotateView() {
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const exportMenuRef = useRef<HTMLDivElement>(null)
+  const splitContainerRef = useRef<HTMLDivElement>(null)
+
+  // ─── Resizable split panel ───
+  const MIN_VIDEO_PCT = 30
+  const MIN_ANN_PCT = 25
+  const [splitPct, setSplitPct] = useState(() => {
+    if (typeof window === 'undefined') return 60
+    const saved = localStorage.getItem('annotube_split_pct')
+    return saved ? Number(saved) : 60
+  })
+  const [isDraggingSplit, setIsDraggingSplit] = useState(false)
+
+  const handleSplitMouseDown = useCallback((e: React.MouseEvent) => {
+    e.preventDefault()
+    setIsDraggingSplit(true)
+  }, [])
+
+  useEffect(() => {
+    if (!isDraggingSplit) return
+    const handleMove = (e: MouseEvent) => {
+      const container = splitContainerRef.current
+      if (!container) return
+      const rect = container.getBoundingClientRect()
+      const pct = ((e.clientX - rect.left) / rect.width) * 100
+      const clamped = Math.min(100 - MIN_ANN_PCT, Math.max(MIN_VIDEO_PCT, pct))
+      setSplitPct(clamped)
+    }
+    const handleUp = () => {
+      setIsDraggingSplit(false)
+      localStorage.setItem('annotube_split_pct', String(splitPct))
+    }
+    window.addEventListener('mousemove', handleMove)
+    window.addEventListener('mouseup', handleUp)
+    document.body.style.cursor = 'col-resize'
+    document.body.style.userSelect = 'none'
+    return () => {
+      window.removeEventListener('mousemove', handleMove)
+      window.removeEventListener('mouseup', handleUp)
+      document.body.style.cursor = ''
+      document.body.style.userSelect = ''
+    }
+  }, [isDraggingSplit, splitPct])
 
   const loadVideoAnnotations = useCallback(async (videoId: string) => {
     if (!userId) return
@@ -403,9 +445,17 @@ export function AnnotateView() {
           onBack={() => setDocumentMode(false)}
         />
       ) : (
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+      <>
+      {/* ─── Resizable split layout (desktop) / stacked (mobile) ─── */}
+      <div
+        ref={splitContainerRef}
+        className="flex flex-col lg:flex-row gap-4 lg:gap-0"
+      >
         {/* Video player column */}
-        <div className="lg:col-span-3 space-y-4">
+        <div
+          className="space-y-4 shrink-0 w-full"
+          style={{ flexBasis: `${splitPct}%` }}
+        >
           <YouTubePlayer
             youtubeId={currentVideo.youtubeId}
             onTimeUpdate={setCurrentTime}
@@ -474,16 +524,42 @@ export function AnnotateView() {
           )}
 
         </div>
+
+        {/* ─── Drag handle (desktop only) ─── */}
+        <div
+          className={cn(
+            'hidden lg:flex flex-col items-center justify-center w-3 -mx-1.5 relative z-10 shrink-0 cursor-col-resize rounded-lg transition-colors duration-150',
+            isDraggingSplit
+              ? 'bg-violet-200/60 dark:bg-violet-700/30'
+              : 'hover:bg-violet-100 dark:hover:bg-violet-900/30'
+          )}
+          onMouseDown={handleSplitMouseDown}
+          role="separator"
+          aria-orientation="vertical"
+          aria-valuenow={Math.round(splitPct)}
+          tabIndex={0}
+        >
+          <div className={cn(
+            'w-[3px] rounded-full transition-all duration-150',
+            isDraggingSplit
+              ? 'h-12 bg-violet-400'
+              : 'h-6 bg-violet-200 dark:bg-violet-700'
+          )} />
+        </div>
+
         {/* Annotations column */}
-        <div className="lg:col-span-2">
-          <div className="sticky top-20">
+        <div
+          className="w-full min-w-0 mt-4 lg:mt-0 lg:pl-4"
+          style={{ flexBasis: `${100 - splitPct}%` }}
+        >
+          <div className="lg:sticky lg:top-20 lg:h-[calc(100vh-14rem)]">
             <div className="flex items-center gap-2 mb-3">
               <GripVertical className="w-4 h-4 text-violet-400" />
               <h3 className="text-sm font-semibold text-foreground">Annotations</h3>
               <span className="text-xs text-muted-foreground">({currentAnnotations.length})</span>
             </div>
 
-            <div ref={listRef} className="space-y-3 max-h-[calc(100vh-14rem)] overflow-y-auto pr-1 scrollbar-thin">
+            <div ref={listRef} className="space-y-3 lg:max-h-full overflow-y-auto pr-1 scrollbar-thin">
               {videoLoading ? (
                 <>
                   {[1, 2, 3].map((i) => (
@@ -529,6 +605,7 @@ export function AnnotateView() {
           </div>
         </div>
       </div>
+      </>
       )}
     </div>
   )
