@@ -231,6 +231,28 @@ export default function SharedVideoPage() {
     }
   }
 
+  const handleTimeChange = async (id: string, start: number, end: number | null) => {
+    if (!canEdit) return
+    try {
+      const updated = await apiFetch(`/api/annotations/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ timestamp: start, endTime: end }),
+      })
+      setShareData((prev) => {
+        if (!prev) return prev
+        return {
+          ...prev,
+          video: {
+            ...prev.video,
+            annotations: prev.video.annotations.map((a) => (a.id === id ? updated : a)),
+          },
+        }
+      })
+    } catch (err) {
+      console.error(err)
+    }
+  }
+
   const handleDeleteAnnotation = async (id: string) => {
     if (!canEdit) return
     try {
@@ -530,6 +552,7 @@ export default function SharedVideoPage() {
                             commentCount={annotation._count?.comments}
                             onTimestampClick={() => handleSegmentPlay(annotation)}
                             onEdit={canEdit ? handleEditAnnotation : undefined}
+                            onTimeChange={canEdit ? handleTimeChange : undefined}
                             onDelete={canEdit ? handleDeleteAnnotation : undefined}
                             readOnly={!canEdit}
                           />

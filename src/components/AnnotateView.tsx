@@ -188,6 +188,18 @@ export function AnnotateView() {
     }
   }
 
+  const handleTimeChange = async (id: string, start: number, end: number | null) => {
+    try {
+      const updated = await apiFetch(`/api/annotations/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ timestamp: start, endTime: end }),
+      })
+      setCurrentAnnotations(currentAnnotations.map((a) => (a.id === id ? updated : a)))
+    } catch (err) {
+      console.error(err)
+    }
+  }
+
   const handleDeleteAnnotation = async (id: string) => {
     try {
       await apiFetch(`/api/annotations/${id}`, { method: 'DELETE' })
@@ -592,9 +604,11 @@ export function AnnotateView() {
                       id={annotation.id}
                       content={annotation.content}
                       timestamp={annotation.timestamp}
+                      endTime={annotation.endTime}
                       commentCount={annotation._count?.comments}
                       onTimestampClick={() => seekTo(annotation.timestamp)}
                       onEdit={isReadOnly ? undefined : handleEditAnnotation}
+                      onTimeChange={isReadOnly ? undefined : handleTimeChange}
                       onDelete={isReadOnly ? undefined : handleDeleteAnnotation}
                       readOnly={isReadOnly}
                     />
