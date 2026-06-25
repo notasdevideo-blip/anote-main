@@ -97,9 +97,18 @@ export function TimestampBadge({ seconds, endTime, onClick, editable, onTimeChan
       setEditingField(null)
       return
     }
+    // Save start, then flow into end-time editing
     onTimeChange?.(newStart, currentEnd)
-    setEditingField(null)
-  }, [onTimeChange])
+    // Update the ref so commitEndEdit uses the NEW start value
+    originalStartRef.current = newStart
+    if (editable) {
+      // Transition to end-time editing
+      setEditEnd(currentEnd != null && currentEnd > newStart ? toLabel(currentEnd) : '')
+      setEditingField('end')
+    } else {
+      setEditingField(null)
+    }
+  }, [onTimeChange, editable])
 
   const commitEndEdit = useCallback(() => {
     const endVal = editEndRef.current.trim()
