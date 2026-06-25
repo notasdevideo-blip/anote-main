@@ -61,6 +61,7 @@ export function TimestampBadge({ seconds, endTime, onClick, editable, onTimeChan
 
   const enterEdit = useCallback((e?: React.MouseEvent) => {
     e?.stopPropagation()
+    e?.preventDefault()
     setEditStart(toLabel(seconds))
     setEditEnd(endTime != null && endTime > seconds ? toLabel(endTime) : '')
     setEditing(true)
@@ -166,6 +167,7 @@ export function TimestampBadge({ seconds, endTime, onClick, editable, onTimeChan
           className
         )}
         onClick={(e) => e.stopPropagation()}
+        onDoubleClick={(e) => e.stopPropagation()}
       >
         <svg className="w-3 h-3 flex-shrink-0 text-violet-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6l4 2" />
@@ -209,10 +211,13 @@ export function TimestampBadge({ seconds, endTime, onClick, editable, onTimeChan
     <div className="inline-flex items-center gap-0.5 group/badge">
       <button
         onClick={onClick}
+        onDoubleClick={editable ? (e) => enterEdit(e) : undefined}
+        title={editable ? 'Click to seek · Double-click to edit time' : undefined}
         className={cn(
           'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-mono font-semibold transition-all duration-200',
           'bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300',
           onClick && 'hover:bg-violet-200 dark:hover:bg-violet-800/50 cursor-pointer active:scale-95',
+          editable && 'cursor-text',
           className
         )}
       >
