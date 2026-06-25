@@ -1,9 +1,10 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { Pencil, Trash2, Check, X } from 'lucide-react'
 import { TimestampBadge } from './TimestampBadge'
+import { TimeRangeInput, parseTimeLabel } from './TimeRangeInput'
 import { CommentThread } from './CommentThread'
 import { cn } from '@/lib/utils'
 
@@ -21,6 +22,12 @@ interface AnnotationItemProps {
   className?: string
 }
 
+function toLabel(secs: number): string {
+  const m = Math.floor(secs / 60)
+  const s = Math.floor(secs % 60)
+  return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`
+}
+
 export function AnnotationItem({
   id,
   content,
@@ -36,16 +43,49 @@ export function AnnotationItem({
 }: AnnotationItemProps) {
   const [editing, setEditing] = useState(false)
   const [editContent, setEditContent] = useState(content)
+  const [editStart, setEditStart] = useState('')
+  const [editEnd, setEditEnd] = useState('')
+
+  // Sync local edit state when props change while not editing
+  useEffect(() => {
+    if (!editing) {
+      setEditContent(content)
+      setEditStart('')
+      setEditEnd('')
+    }
+  }, [content, timestamp, endTime, editing])
+
+  const startEditing = () => {
+    setEditContent(content)
+    setEditStart(toLabel(timestamp))
+    setEditEnd(endTime != null && endTime > timestamp ? toLabel(endTime) : '')
+    setEditing(true)
+  }
 
   const handleSave = () => {
-    if (editContent.trim()) {
-      onEdit?.(id, editContent.trim())
-      setEditing(false)
+    if (!editContent.trim()) return
+
+    // Save content
+    onEdit?.(id, editContent.trim())
+
+    // Save times if they changed
+    const newStart = parseTimeLabel(editStart)
+    const newEndRaw = editEnd.trim()
+    const newEnd = newEndRaw ? parseTimeLabel(newEndRaw) : null
+
+    if (newStart !== null && (newStart !== timestamp || newEnd !== (endTime ?? null))) {
+      if (newEnd === null || newEnd > newStart) {
+        onTimeChange?.(id, newStart, newEnd)
+      }
     }
+
+    setEditing(false)
   }
 
   const handleCancel = () => {
     setEditContent(content)
+    setEditStart('')
+    setEditEnd('')
     setEditing(false)
   }
 
@@ -66,13 +106,25 @@ export function AnnotationItem({
     >
       <div className="flex items-start gap-3">
         <div className="flex-shrink-0 mt-0.5">
-          <TimestampBadge
-            seconds={timestamp}
-            endTime={endTime}
-            onClick={onTimestampClick}
-            editable={!readOnly}
-            onTimeChange={(start, end) => onTimeChange?.(id, start, end)}
-          />
+          {editing ? (
+            <div className="pt-0.5">
+              <TimeRangeInput
+                startTime={editStart}
+                endTime={editEnd}
+                onStartChange={setEditStart}
+                onEndChange={setEditEnd}
+                currentLabel={toLabel(timestamp)}
+              />
+            </div>
+          ) : (
+            <TimestampBadge
+              seconds={timestamp}
+              endTime={endTime}
+              onClick={onTimestampClick}
+              editable={!readOnly}
+              onTimeChange={(start, end) => onTimeChange?.(id, start, end)}
+            />
+          )}
         </div>
         <div className="flex-1 min-w-0">
           {editing ? (
@@ -80,6 +132,16 @@ export function AnnotationItem({
               <textarea
                 value={editContent}
                 onChange={(e) => setEditContent(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                    e.preventDefault()
+                    handleSave()
+                  }
+                  if (e.key === 'Escape') {
+                    e.preventDefault()
+                    handleCancel()
+                  }
+                }}
                 className="w-full px-3 py-2 text-sm rounded-lg border border-violet-200 dark:border-violet-700 bg-white dark:bg-violet-950/50 focus:outline-none focus:ring-2 focus:ring-violet-500 resize-none"
                 rows={2}
                 autoFocus
@@ -117,7 +179,7 @@ export function AnnotationItem({
           <div className="flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex gap-1">
             {onEdit && (
               <button
-                onClick={() => setEditing(true)}
+                onClick={startEditing}
                 className="p-1.5 rounded-lg text-muted-foreground hover:text-violet-600 hover:bg-violet-50 dark:hover:bg-violet-900/30 transition-colors"
                 aria-label="Edit annotation"
               >
