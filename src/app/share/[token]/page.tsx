@@ -221,12 +221,12 @@ export default function SharedVideoPage() {
     }
   }
 
-  const handleEditAnnotation = async (id: string, content: string) => {
+  const handleSaveAnnotation = async (id: string, data: { content: string; timestamp: number; endTime: number | null }) => {
     if (!canEdit) return
     try {
       const updated = await apiFetch(`/api/annotations/${id}`, {
         method: 'PUT',
-        body: JSON.stringify({ content }),
+        body: JSON.stringify(data),
       })
       setShareData((prev) => {
         if (!prev) return prev
@@ -567,7 +567,7 @@ export default function SharedVideoPage() {
                             endTime={annotation.endTime}
                             commentCount={annotation._count?.comments}
                             onTimestampClick={() => handleSegmentPlay(annotation)}
-                            onEdit={canEdit ? handleEditAnnotation : undefined}
+                            onSave={canEdit ? handleSaveAnnotation : undefined}
                             onTimeChange={canEdit ? handleTimeChange : undefined}
                             onDelete={canEdit ? handleDeleteAnnotation : undefined}
                             readOnly={!canEdit}

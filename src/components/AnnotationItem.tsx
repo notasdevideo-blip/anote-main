@@ -15,7 +15,9 @@ interface AnnotationItemProps {
   endTime?: number | null
   commentCount?: number
   onTimestampClick?: () => void
-  onEdit?: (id: string, content: string) => void
+  /** Combined save: content + times in a single API call */
+  onSave?: (id: string, data: { content: string; timestamp: number; endTime: number | null }) => void
+  /** Quick inline time edit from the TimestampBadge (separate from full edit) */
   onTimeChange?: (id: string, start: number, end: number | null) => void
   onDelete?: (id: string) => void
   readOnly?: boolean
@@ -23,8 +25,9 @@ interface AnnotationItemProps {
 }
 
 function toLabel(secs: number): string {
-  const m = Math.floor(secs / 60)
-  const s = Math.floor(secs % 60)
+  const totalSec = Math.round(secs)
+  const m = Math.floor(totalSec / 60)
+  const s = totalSec % 60
   return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`
 }
 
@@ -35,7 +38,7 @@ export function AnnotationItem({
   endTime,
   commentCount,
   onTimestampClick,
-  onEdit,
+  onSave,
   onTimeChange,
   onDelete,
   readOnly = false,
@@ -46,7 +49,7 @@ export function AnnotationItem({
   const [editStart, setEditStart] = useState('')
   const [editEnd, setEditEnd] = useState('')
 
-  // Sync local edit state when props change while not editing
+  // Sync local state when props change outside edit mode
   useEffect(() => {
     if (!editing) {
       setEditContent(content)
@@ -63,22 +66,18 @@ export function AnnotationItem({
   }
 
   const handleSave = () => {
-    if (!editContent.trim()) return
+    const trimmed = editContent.trim()
+    if (!trimmed) return
 
-    // Save content
-    onEdit?.(id, editContent.trim())
-
-    // Save times if they changed
-    const newStart = parseTimeLabel(editStart)
+    const parsedStart = parseTimeLabel(editStart)
+    const newStart = parsedStart ?? Math.round(timestamp)
     const newEndRaw = editEnd.trim()
     const newEnd = newEndRaw ? parseTimeLabel(newEndRaw) : null
 
-    if (newStart !== null && (newStart !== timestamp || newEnd !== (endTime ?? null))) {
-      if (newEnd === null || newEnd > newStart) {
-        onTimeChange?.(id, newStart, newEnd)
-      }
-    }
+    // Validate: if end is set it must be after start
+    if (newEnd !== null && newEnd <= newStart) return
 
+    onSave?.(id, { content: trimmed, timestamp: newStart, endTime: newEnd })
     setEditing(false)
   }
 
@@ -175,9 +174,9 @@ export function AnnotationItem({
             </>
           )}
         </div>
-        {!editing && !readOnly && (onEdit || onDelete) && (
+        {!editing && !readOnly && (onSave || onDelete) && (
           <div className="flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex gap-1">
-            {onEdit && (
+            {onSave && (
               <button
                 onClick={startEditing}
                 className="p-1.5 rounded-lg text-muted-foreground hover:text-violet-600 hover:bg-violet-50 dark:hover:bg-violet-900/30 transition-colors"
