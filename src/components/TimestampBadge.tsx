@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useRef, useCallback } from 'react'
-import { Pencil, Check, X } from 'lucide-react'
+import { Pencil, Check, X, Plus } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 interface TimestampBadgeProps {
@@ -64,6 +64,7 @@ export function TimestampBadge({ seconds, endTime, onClick, editable, onTimeChan
   editStartRef.current = editStart
   editEndRef.current = editEnd
 
+  // Snapshot original values when entering edit so commits use the right "other" value
   const originalStartRef = useRef(seconds)
   const originalEndRef = useRef(endTime)
 
@@ -74,7 +75,6 @@ export function TimestampBadge({ seconds, endTime, onClick, editable, onTimeChan
     originalEndRef.current = endTime
     setEditStart(toLabel(seconds))
     setEditingField('start')
-    // Focus will happen via autoFocus
   }, [seconds, endTime])
 
   const enterEditEnd = useCallback((e?: React.MouseEvent) => {
@@ -92,14 +92,11 @@ export function TimestampBadge({ seconds, endTime, onClick, editable, onTimeChan
       setEditingField(null)
       return
     }
-
-    // Validate end is still after new start
     const currentEnd = originalEndRef.current
     if (currentEnd != null && newStart >= currentEnd) {
       setEditingField(null)
       return
     }
-
     onTimeChange?.(newStart, currentEnd)
     setEditingField(null)
   }, [onTimeChange])
@@ -112,7 +109,6 @@ export function TimestampBadge({ seconds, endTime, onClick, editable, onTimeChan
       setEditingField(null)
       return
     }
-
     onTimeChange?.(originalStartRef.current, newEnd)
     setEditingField(null)
   }, [onTimeChange])
@@ -143,17 +139,15 @@ export function TimestampBadge({ seconds, endTime, onClick, editable, onTimeChan
   }
 
   // ── Blur handlers ──
-  const handleStartBlur = (e: React.FocusEvent) => {
-    // If focus moved to the check/x buttons (they are not inputs, so relatedTarget is the button)
-    // We commit on blur to save changes
+  const handleStartBlur = () => {
     commitStartEdit()
   }
 
-  const handleEndBlur = (e: React.FocusEvent) => {
+  const handleEndBlur = () => {
     commitEndEdit()
   }
 
-  // ── Shared input styles ──
+  // ── Shared styles ──
   const inputCls = cn(
     'w-[4.5rem] px-1.5 py-0.5 text-xs font-mono font-semibold text-center rounded',
     'bg-white dark:bg-slate-900 border border-violet-300 dark:border-violet-600',
@@ -170,7 +164,22 @@ export function TimestampBadge({ seconds, endTime, onClick, editable, onTimeChan
         : 'text-muted-foreground hover:bg-muted'
     )
 
-  // ── Helper: render a single editable time cell ──
+  const pencilBtnCls = cn(
+    'p-0.5 rounded transition-all duration-150',
+    'text-violet-300 dark:text-violet-600 hover:text-violet-600 dark:hover:text-violet-300',
+    'hover:bg-violet-100 dark:hover:bg-violet-900/40',
+    'opacity-0 group-hover/badge:opacity-100'
+  )
+
+  // ── Clock icon ──
+  const clockIcon = (
+    <svg className="w-3 h-3 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6l4 2" />
+      <circle cx="12" cy="12" r="9" stroke="currentColor" fill="none" strokeWidth={2} />
+    </svg>
+  )
+
+  // ── Edit input cells (with ✓/✗) ──
   const renderEditingStart = () => (
     <span
       className="inline-flex items-center gap-0.5"
@@ -190,14 +199,16 @@ export function TimestampBadge({ seconds, endTime, onClick, editable, onTimeChan
         className={inputCls}
       />
       <button
+        type="button"
         onClick={(e) => { e.stopPropagation(); commitStartEdit() }}
         className={smallBtnCls('save')}
-        onMouseDown={(e) => e.preventDefault()} // prevent blur before click
+        onMouseDown={(e) => e.preventDefault()}
         title="Save start time"
       >
         <Check className="w-3 h-3" />
       </button>
       <button
+        type="button"
         onClick={(e) => { e.stopPropagation(); cancelEdit() }}
         className={smallBtnCls('cancel')}
         onMouseDown={(e) => e.preventDefault()}
@@ -227,6 +238,7 @@ export function TimestampBadge({ seconds, endTime, onClick, editable, onTimeChan
         className={inputCls}
       />
       <button
+        type="button"
         onClick={(e) => { e.stopPropagation(); commitEndEdit() }}
         className={smallBtnCls('save')}
         onMouseDown={(e) => e.preventDefault()}
@@ -235,6 +247,7 @@ export function TimestampBadge({ seconds, endTime, onClick, editable, onTimeChan
         <Check className="w-3 h-3" />
       </button>
       <button
+        type="button"
         onClick={(e) => { e.stopPropagation(); cancelEdit() }}
         className={smallBtnCls('cancel')}
         onMouseDown={(e) => e.preventDefault()}
@@ -245,51 +258,13 @@ export function TimestampBadge({ seconds, endTime, onClick, editable, onTimeChan
     </span>
   )
 
-  // ── Helper: render a single display time cell with its own edit button ──
-  const clockIcon = (
-    <svg className="w-3 h-3 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-      <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6l4 2" />
-      <circle cx="12" cy="12" r="9" stroke="currentColor" fill="none" strokeWidth={2} />
-    </svg>
-  )
-
-  const renderDisplayStart = (label: string) => (
-    <span className="inline-flex items-center gap-0.5 group/start">
-      <span className="whitespace-nowrap">{label}</span>
-      {editable && editingField !== 'end' && (
-        <button
-          onClick={enterEditStart}
-          className="p-0.5 rounded text-violet-300 dark:text-violet-600 hover:text-violet-600 dark:hover:text-violet-300 hover:bg-violet-100 dark:hover:bg-violet-900/40 opacity-0 group-hover/badge:opacity-100 group-hover/start:opacity-100 transition-all duration-150"
-          title="Edit start time"
-        >
-          <Pencil className="w-2.5 h-2.5" />
-        </button>
-      )}
-    </span>
-  )
-
-  const renderDisplayEnd = (label: string) => (
-    <span className="inline-flex items-center gap-0.5 group/end">
-      <span className="whitespace-nowrap">{label}</span>
-      {editable && editingField !== 'start' && (
-        <button
-          onClick={enterEditEnd}
-          className="p-0.5 rounded text-violet-300 dark:text-violet-600 hover:text-violet-600 dark:hover:text-violet-300 hover:bg-violet-100 dark:hover:bg-violet-900/40 opacity-0 group-hover/badge:opacity-100 group-hover/end:opacity-100 transition-all duration-150"
-          title="Edit end time"
-        >
-          <Pencil className="w-2.5 h-2.5" />
-        </button>
-      )}
-    </span>
-  )
-
-  // ── Render ──
+  // ── Derived labels ──
   const startLabel = toLabel(seconds)
   const endLabel = hasEnd ? toLabel(endTime!) : null
 
   const isEditing = editingField !== null
 
-  // Editing mode: show the badge container with the field being edited
+  // ── Editing mode ──
   if (isEditing) {
     return (
       <div
@@ -315,43 +290,88 @@ export function TimestampBadge({ seconds, endTime, onClick, editable, onTimeChan
         ) : (
           <>
             <span className="text-xs font-mono font-semibold text-violet-400 dark:text-violet-500">{startLabel}</span>
-            {hasEnd && (
-              <>
-                <span className="text-violet-400 dark:text-violet-500 text-xs select-none">&rarr;</span>
-                {renderEditingEnd()}
-              </>
-            )}
+            <span className="text-violet-400 dark:text-violet-500 text-xs select-none">&rarr;</span>
+            {renderEditingEnd()}
           </>
         )}
       </div>
     )
   }
 
-  // Display mode
-  return (
-    <div className="inline-flex items-center gap-0.5 group/badge">
-      <button
+  // ── Display mode ──
+  // Use a <div> (not <button>) as the outer container so the inner
+  // pencil buttons are never nested inside another <button>.
+  const badgeCls = cn(
+    'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-mono font-semibold transition-all duration-200',
+    'bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300',
+    onClick && 'hover:bg-violet-200 dark:hover:bg-violet-800/50 cursor-pointer active:scale-95',
+    className
+  )
+
+  // Clickable wrapper for seeking (the whole badge except pencil buttons)
+  const seekWrapper = (children: React.ReactNode) =>
+    onClick ? (
+      <div
         onClick={onClick}
         onDoubleClick={(e) => e.preventDefault()}
-        title={editable ? 'Click to seek' : undefined}
-        className={cn(
-          'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-mono font-semibold transition-all duration-200',
-          'bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300',
-          onClick && 'hover:bg-violet-200 dark:hover:bg-violet-800/50 cursor-pointer active:scale-95',
-          className
-        )}
+        title="Click to seek"
+        className={badgeCls}
       >
-        {clockIcon}
-        {hasEnd ? (
-          <>
-            {renderDisplayStart(startLabel)}
-            <span className="text-violet-400 dark:text-violet-500 mx-0.5">&rarr;</span>
-            {renderDisplayEnd(endLabel!)}
-          </>
-        ) : (
-          renderDisplayStart(startLabel)
-        )}
-      </button>
+        {children}
+      </div>
+    ) : (
+      <div className={badgeCls}>{children}</div>
+    )
+
+  return (
+    <div className="inline-flex items-center gap-0.5 group/badge">
+      {seekWrapper(
+        <>
+          {clockIcon}
+          {/* Start time */}
+          <span className="inline-flex items-center gap-0.5 group/start">
+            <span className="whitespace-nowrap">{startLabel}</span>
+          </span>
+
+          {/* Arrow + End time — always visible when editable so user can add end time */}
+          {(hasEnd || editable) && (
+            <>
+              <span className="text-violet-400 dark:text-violet-500 mx-0.5">&rarr;</span>
+              {hasEnd ? (
+                <span className="inline-flex items-center gap-0.5 group/end">
+                  <span className="whitespace-nowrap">{endLabel}</span>
+                </span>
+              ) : (
+                <span className="whitespace-nowrap text-violet-300 dark:text-violet-600 text-[10px]">--:--</span>
+              )}
+            </>
+          )}
+        </>
+      )}
+
+      {/* Edit buttons sit OUTSIDE the seek wrapper — no nested <button> */}
+      {editable && (
+        <span className="inline-flex items-center gap-0.5">
+          <button
+            type="button"
+            onClick={enterEditStart}
+            className={cn(pencilBtnCls, 'group-hover/start:opacity-100')}
+            title="Edit start time"
+          >
+            <Pencil className="w-2.5 h-2.5" />
+          </button>
+          {(hasEnd || true) && (
+            <button
+              type="button"
+              onClick={enterEditEnd}
+              className={cn(pencilBtnCls, 'group-hover/end:opacity-100')}
+              title={hasEnd ? 'Edit end time' : 'Add end time'}
+            >
+              {hasEnd ? <Pencil className="w-2.5 h-2.5" /> : <Plus className="w-2.5 h-2.5" />}
+            </button>
+          )}
+        </span>
+      )}
     </div>
   )
 }
