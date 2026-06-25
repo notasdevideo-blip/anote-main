@@ -46,11 +46,13 @@ export interface Annotation {
   id: string
   content: string
   timestamp: number
+  endTime?: number | null
   videoId: string
   userId: string
   createdAt: string
   updatedAt: string
   video?: { id: string; title: string; youtubeId: string }
+  user?: { id: string; name: string }
   _count?: { comments: number }
 }
 

@@ -65,6 +65,7 @@ model Annotation {
   content   String
   category  String   @default("note")
   timestamp Float
+  endTime   Float?
   videoId   String
   userId    String
   createdAt DateTime @default(now())

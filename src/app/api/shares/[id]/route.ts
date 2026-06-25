@@ -68,6 +68,7 @@ export async function GET(
         id: a.id,
         content: a.content,
         timestamp: a.timestamp,
+        endTime: a.endTime,
         videoId: a.videoId,
         userId: a.userId,
         createdAt: a.createdAt,

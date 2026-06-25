@@ -11,6 +11,7 @@ interface AnnotationItemProps {
   id: string
   content: string
   timestamp: number
+  endTime?: number | null
   commentCount?: number
   onTimestampClick?: () => void
   onEdit?: (id: string, content: string) => void
@@ -23,6 +24,7 @@ export function AnnotationItem({
   id,
   content,
   timestamp,
+  endTime,
   commentCount,
   onTimestampClick,
   onEdit,
@@ -62,7 +64,7 @@ export function AnnotationItem({
     >
       <div className="flex items-start gap-3">
         <div className="flex-shrink-0 mt-0.5">
-          <TimestampBadge seconds={timestamp} onClick={onTimestampClick} />
+          <TimestampBadge seconds={timestamp} endTime={endTime} onClick={onTimestampClick} />
         </div>
         <div className="flex-1 min-w-0">
           {editing ? (

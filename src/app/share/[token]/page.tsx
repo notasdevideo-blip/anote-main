@@ -19,6 +19,9 @@ import {
   Eye,
   Pencil,
   Users,
+  X,
+  Square,
+  Play,
 } from 'lucide-react'
 import { useAppStore, type Annotation, type VideoWithCounts } from '@/store/useAppStore'
 import { apiFetch, formatTimestamp } from '@/lib/api'
@@ -65,6 +68,69 @@ export default function SharedVideoPage() {
   const [saving, setSaving] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
   const exportMenuRef = useRef<HTMLDivElement>(null)
+
+  // Segment playback state
+  const [activeSegment, setActiveSegment] = useState<{ startTime: number; endTime: number; annotationId: string } | null>(null)
+  const segmentPausedRef = useRef(false)
+
+  const pauseVideo = useCallback(() => {
+    const iframe = document.querySelector('iframe')
+    if (iframe?.contentWindow) {
+      iframe.contentWindow.postMessage(
+        '{"event":"command","func":"pauseVideo","args":[]}',
+        '*'
+      )
+    }
+  }, [])
+
+  const playVideo = useCallback(() => {
+    const iframe = document.querySelector('iframe')
+    if (iframe?.contentWindow) {
+      iframe.contentWindow.postMessage(
+        '{"event":"command","func":"playVideo","args":[]}',
+        '*'
+      )
+    }
+  }, [])
+
+  // Auto-pause at segment end time
+  useEffect(() => {
+    if (!activeSegment) {
+      segmentPausedRef.current = false
+      return
+    }
+    segmentPausedRef.current = false
+  }, [activeSegment])
+
+  useEffect(() => {
+    if (!activeSegment || segmentPausedRef.current) return
+    // Allow a small buffer (0.3s) before enforcing pause
+    if (currentTime >= activeSegment.endTime - 0.3 && currentTime <= activeSegment.endTime + 0.5) {
+      segmentPausedRef.current = true
+      pauseVideo()
+    }
+  }, [currentTime, activeSegment, pauseVideo])
+
+  const handleSegmentPlay = (annotation: Annotation) => {
+    const startTime = annotation.timestamp
+    const endTime = annotation.endTime
+    if (endTime != null && endTime > startTime) {
+      setActiveSegment({ startTime, endTime, annotationId: annotation.id })
+      seekTo(startTime)
+      // Small delay to let seek settle, then play
+      setTimeout(() => playVideo(), 300)
+    } else {
+      // No end time — just seek
+      setActiveSegment(null)
+      seekTo(startTime)
+    }
+  }
+
+  const stopSegment = () => {
+    setActiveSegment(null)
+    segmentPausedRef.current = false
+    pauseVideo()
+  }
 
   const annotations = shareData?.video.annotations || []
   const canEdit = shareData?.share.effectivePermission === 'edit'
@@ -288,10 +354,25 @@ export default function SharedVideoPage() {
           <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
             {/* Video player column */}
             <div className="lg:col-span-3 space-y-4">
+              {/* Active segment indicator */}
+              {activeSegment && (
+                <div className="flex items-center gap-2 px-3 py-2 rounded-t-xl bg-violet-600 text-white text-xs font-medium">
+                  <Play className="w-3.5 h-3.5" />
+                  <span>Playing segment: <span className="font-mono">{formatTimestamp(activeSegment.startTime)} &rarr; {formatTimestamp(activeSegment.endTime)}</span></span>
+                  <button
+                    onClick={stopSegment}
+                    className="ml-auto inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/20 hover:bg-white/30 transition-colors"
+                  >
+                    <Square className="w-3 h-3" /> Stop
+                  </button>
+                </div>
+              )}
+
               <YouTubePlayer
                 youtubeId={video.youtubeId}
                 onTimeUpdate={setCurrentTime}
                 onDurationChange={setVideoDuration}
+                className={activeSegment ? 'rounded-t-none' : ''}
               />
 
               {/* Timeline */}
@@ -437,13 +518,17 @@ export default function SharedVideoPage() {
                   ) : (
                     <AnimatePresence>
                       {filteredAnnotations.map((annotation) => (
-                        <div key={annotation.id} className="relative">
+                        <div key={annotation.id} className={cn(
+                          'relative',
+                          activeSegment?.annotationId === annotation.id && 'ring-2 ring-violet-500 rounded-xl'
+                        )}>
                           <AnnotationItem
                             id={annotation.id}
                             content={annotation.content}
                             timestamp={annotation.timestamp}
+                            endTime={annotation.endTime}
                             commentCount={annotation._count?.comments}
-                            onTimestampClick={() => seekTo(annotation.timestamp)}
+                            onTimestampClick={() => handleSegmentPlay(annotation)}
                             onEdit={canEdit ? handleEditAnnotation : undefined}
                             onDelete={canEdit ? handleDeleteAnnotation : undefined}
                             readOnly={!canEdit}
