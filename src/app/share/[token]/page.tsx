@@ -30,6 +30,7 @@ import { YouTubePlayer } from '@/components/YouTubePlayer'
 import { AnnotationTimeline } from '@/components/AnnotationTimeline'
 import { AnnotationItem } from '@/components/AnnotationItem'
 import { cn } from '@/lib/utils'
+import { TimeRangeInput, parseTimeLabel } from '@/components/TimeRangeInput'
 
 interface ShareData {
   share: {
@@ -65,6 +66,8 @@ export default function SharedVideoPage() {
   const [currentTime, setCurrentTime] = useState(0)
   const [videoDuration, setVideoDuration] = useState(0)
   const [newAnnotation, setNewAnnotation] = useState('')
+  const [newStart, setNewStart] = useState('')
+  const [newEnd, setNewEnd] = useState('')
   const [saving, setSaving] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
   const exportMenuRef = useRef<HTMLDivElement>(null)
@@ -191,17 +194,26 @@ export default function SharedVideoPage() {
 
   const handleAddAnnotation = async () => {
     if (!shareData || !userId || !newAnnotation.trim() || !canEdit) return
+
+    const startSec = newStart.trim() ? parseTimeLabel(newStart) : currentTime
+    if (startSec === null) return
+
+    const endSec = newEnd.trim() ? parseTimeLabel(newEnd) : null
+    if (endSec !== null && endSec <= startSec) return
+
     try {
       setSaving(true)
       const annotation = await apiFetch(`/api/videos/${shareData.video.id}/annotations`, {
         method: 'POST',
-        body: JSON.stringify({ content: newAnnotation.trim(), timestamp: currentTime }),
+        body: JSON.stringify({ content: newAnnotation.trim(), timestamp: startSec, ...(endSec != null && { endTime: endSec }) }),
       })
       setShareData((prev) => {
         if (!prev) return prev
         return { ...prev, video: { ...prev.video, annotations: [...prev.video.annotations, annotation] } }
       })
       setNewAnnotation('')
+      setNewStart('')
+      setNewEnd('')
     } catch (err) {
       console.error(err)
     } finally {
@@ -482,12 +494,16 @@ export default function SharedVideoPage() {
               {/* Add annotation (edit permission only) */}
               {canEdit && (
                 <div className="rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white/80 dark:bg-slate-950/40 backdrop-blur-sm p-4">
-                  <div className="flex items-center gap-2 mb-3">
+                  <div className="flex flex-wrap items-center gap-2 mb-3">
                     <PlusCircle className="w-4 h-4 text-violet-500" />
                     <span className="text-sm font-medium text-foreground">Add Annotation</span>
-                    <span className="text-xs text-muted-foreground ml-auto">
-                      at <span className="font-mono text-violet-600 dark:text-violet-400">{formatTimestamp(currentTime)}</span>
-                    </span>
+                    <TimeRangeInput
+                      startTime={newStart}
+                      endTime={newEnd}
+                      onStartChange={setNewStart}
+                      onEndChange={setNewEnd}
+                      currentLabel={formatTimestamp(currentTime)}
+                    />
                   </div>
                   <div className="flex gap-2">
                     <textarea
