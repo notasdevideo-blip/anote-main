@@ -14,7 +14,6 @@ import {
 } from 'lucide-react'
 import type { Annotation } from '@/store/useAppStore'
 import { formatTimestamp, timeAgo } from '@/lib/api'
-import { getTagById } from '@/lib/tags'
 import { cn } from '@/lib/utils'
 
 /* ─── Simple inline markdown renderer ─── */
@@ -416,7 +415,6 @@ export function DocumentView({
                 {/* Annotation blocks */}
                 <div className="space-y-5 pl-1">
                   {section.items.map((ann, ai) => {
-                    const tag = getTagById(ann.category || 'note')
                     const customTags = (ann as unknown as { annotationTags?: { tag?: TagData }[] }).annotationTags
 
                     return (
@@ -436,27 +434,14 @@ export function DocumentView({
                           style={{ backgroundColor: 'rgb(139 92 246)' }}
                         />
 
-                        {/* Category + individual timestamp */}
-                        <div className="flex items-center gap-2 mb-2">
-                          <span
-                            className={cn(
-                              'inline-flex items-center gap-1 rounded-md text-[10px] font-semibold px-2 py-0.5 border',
-                              tag.color,
-                              tag.textColor,
-                              tag.borderColor
-                            )}
-                          >
-                            <span className="text-[11px] leading-none">
-                              {tag.icon}
-                            </span>
-                            {tag.label}
-                          </span>
-                          {section.items.length > 1 && (
+                        {/* Individual timestamp */}
+                        {section.items.length > 1 && (
+                          <div className="mb-2">
                             <span className="text-[10px] font-mono text-muted-foreground/40">
                               {formatTimestamp(ann.timestamp)}
                             </span>
-                          )}
-                        </div>
+                          </div>
+                        )}
 
                         {/* Content */}
                         <div className="text-[15px] leading-[1.8] text-foreground/85">

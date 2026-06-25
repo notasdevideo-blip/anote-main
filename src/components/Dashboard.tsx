@@ -8,7 +8,6 @@ import { apiFetch, formatTimestamp, timeAgo } from '@/lib/api'
 import { VideoCard } from '@/components/VideoCard'
 import { PlaylistManager } from '@/components/PlaylistManager'
 import { TimestampBadge } from '@/components/TimestampBadge'
-import { TagBadge } from '@/components/TagBadge'
 import { cn } from '@/lib/utils'
 
 /* ─── Highlight matching text ─── */
@@ -66,7 +65,6 @@ interface SearchVideo {
 interface SearchAnnotation {
   id: string
   content: string
-  category: string
   timestamp: number
   createdAt: string
   video: { id: string; title: string; youtubeId: string; thumbnailUrl: string }
@@ -344,7 +342,7 @@ export function Dashboard() {
                           initial={{ opacity: 0, y: 12 }}
                           animate={{ opacity: 1, y: 0 }}
                           className="group rounded-2xl border border-violet-100 dark:border-violet-800/30 bg-white/80 dark:bg-slate-950/40 backdrop-blur-sm overflow-hidden hover:border-violet-300 dark:hover:border-violet-600/50 hover:shadow-lg hover:shadow-violet-500/5 transition-all duration-200 cursor-pointer"
-                          onClick={() => openAnnotation({ id: '', content: '', category: 'note', timestamp: 0, createdAt: '', video: sv })}
+                          onClick={() => openAnnotation({ id: '', content: '', timestamp: 0, createdAt: '', video: sv })}
                         >
                           <div className="relative aspect-video bg-muted overflow-hidden">
                             {sv.thumbnailUrl ? (
@@ -403,7 +401,6 @@ export function Dashboard() {
                             </p>
                             <div className="flex items-center gap-2 mt-1.5">
                               <TimestampBadge seconds={a.timestamp} />
-                              <TagBadge categoryId={a.category || 'note'} compact />
                               <span className="text-[11px] text-muted-foreground truncate">
                                 <HighlightText text={a.video.title} query={search.trim()} />
                               </span>
@@ -522,7 +519,6 @@ export function Dashboard() {
                       className="flex items-center gap-3 px-4 py-2.5 rounded-xl bg-white/60 dark:bg-slate-950/40 border border-violet-50 dark:border-violet-800/10"
                     >
                       <TimestampBadge seconds={a.timestamp} />
-                      <TagBadge categoryId={a.category || 'note'} compact />
                       <p className="text-sm text-foreground/80 truncate flex-1">{a.content}</p>
                       <span className="text-xs text-muted-foreground flex-shrink-0">{timeAgo(a.createdAt)}</span>
                     </motion.div>

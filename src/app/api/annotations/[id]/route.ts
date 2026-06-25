@@ -53,7 +53,7 @@ export async function PUT(
   }
 
   const body = await req.json()
-  const { content, timestamp, category } = body
+  const { content, timestamp } = body
 
   const canEdit = await canEditAnnotation(id, userId)
   if (!canEdit) {
@@ -65,7 +65,6 @@ export async function PUT(
     data: {
       ...(content !== undefined && { content }),
       ...(timestamp !== undefined && { timestamp }),
-      ...(category !== undefined && { category }),
     },
     include: { _count: { select: { comments: true } } },
   })

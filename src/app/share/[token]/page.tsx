@@ -26,8 +26,6 @@ import { exportAnnotations, type ExportFormat } from '@/lib/export'
 import { YouTubePlayer } from '@/components/YouTubePlayer'
 import { AnnotationTimeline } from '@/components/AnnotationTimeline'
 import { AnnotationItem } from '@/components/AnnotationItem'
-import { TagSelector } from '@/components/TagSelector'
-import { TagFilterBar } from '@/components/TagFilterBar'
 import { cn } from '@/lib/utils'
 
 interface ShareData {
@@ -64,9 +62,7 @@ export default function SharedVideoPage() {
   const [currentTime, setCurrentTime] = useState(0)
   const [videoDuration, setVideoDuration] = useState(0)
   const [newAnnotation, setNewAnnotation] = useState('')
-  const [newCategory, setNewCategory] = useState('note')
   const [saving, setSaving] = useState(false)
-  const [filterTag, setFilterTag] = useState<string | null>(null)
   const [exportOpen, setExportOpen] = useState(false)
   const exportMenuRef = useRef<HTMLDivElement>(null)
 
@@ -133,7 +129,7 @@ export default function SharedVideoPage() {
       setSaving(true)
       const annotation = await apiFetch(`/api/videos/${shareData.video.id}/annotations`, {
         method: 'POST',
-        body: JSON.stringify({ content: newAnnotation.trim(), timestamp: currentTime, category: newCategory }),
+        body: JSON.stringify({ content: newAnnotation.trim(), timestamp: currentTime }),
       })
       setShareData((prev) => {
         if (!prev) return prev
@@ -147,12 +143,12 @@ export default function SharedVideoPage() {
     }
   }
 
-  const handleEditAnnotation = async (id: string, content: string, category: string) => {
+  const handleEditAnnotation = async (id: string, content: string) => {
     if (!canEdit) return
     try {
       const updated = await apiFetch(`/api/annotations/${id}`, {
         method: 'PUT',
-        body: JSON.stringify({ content, category }),
+        body: JSON.stringify({ content }),
       })
       setShareData((prev) => {
         if (!prev) return prev
@@ -201,9 +197,7 @@ export default function SharedVideoPage() {
     }
   }
 
-  const filteredAnnotations = filterTag
-    ? annotations.filter((a) => a.category === filterTag)
-    : annotations
+  const filteredAnnotations = annotations
 
   // Loading state
   if (loading) {
@@ -392,9 +386,6 @@ export default function SharedVideoPage() {
                       at <span className="font-mono text-violet-600 dark:text-violet-400">{formatTimestamp(currentTime)}</span>
                     </span>
                   </div>
-                  <div className="mb-3">
-                    <TagSelector value={newCategory} onChange={setNewCategory} />
-                  </div>
                   <div className="flex gap-2">
                     <textarea
                       value={newAnnotation}
@@ -429,13 +420,7 @@ export default function SharedVideoPage() {
                   <span className="text-xs text-muted-foreground">({filteredAnnotations.length})</span>
                 </div>
 
-                <div className="mb-4">
-                  <TagFilterBar
-                    selectedTag={filterTag}
-                    onSelectTag={setFilterTag}
-                    annotations={annotations}
-                  />
-                </div>
+                <div className="mb-4"></div>
 
                 <div className="space-y-3 max-h-[calc(100vh-14rem)] overflow-y-auto pr-1 scrollbar-thin">
                   {filteredAnnotations.length === 0 ? (
@@ -446,7 +431,7 @@ export default function SharedVideoPage() {
                     >
                       <MessageSquare className="w-8 h-8 text-violet-300 mx-auto mb-3" />
                       <p className="text-sm text-muted-foreground">
-                        {filterTag ? 'No annotations match this filter' : 'No annotations yet'}
+                        No annotations yet
                       </p>
                     </motion.div>
                   ) : (
@@ -457,7 +442,6 @@ export default function SharedVideoPage() {
                             id={annotation.id}
                             content={annotation.content}
                             timestamp={annotation.timestamp}
-                            category={annotation.category}
                             commentCount={annotation._count?.comments}
                             onTimestampClick={() => seekTo(annotation.timestamp)}
                             onEdit={canEdit ? handleEditAnnotation : undefined}

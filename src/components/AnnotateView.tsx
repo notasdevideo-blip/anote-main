@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   Link,
@@ -25,8 +25,6 @@ import { exportAnnotations, type ExportFormat } from '@/lib/export'
 import { YouTubePlayer } from '@/components/YouTubePlayer'
 import { AnnotationTimeline } from '@/components/AnnotationTimeline'
 import { AnnotationItem } from '@/components/AnnotationItem'
-import { TagSelector } from '@/components/TagSelector'
-import { TagFilterBar } from '@/components/TagFilterBar'
 import { ShareDialog } from '@/components/ShareDialog'
 import { PlaylistBar } from '@/components/PlaylistBar'
 import { DocumentView } from '@/components/DocumentView'
@@ -54,23 +52,16 @@ export function AnnotateView() {
   const [url, setUrl] = useState('')
   const [loading, setLoading] = useState(false)
   const [newAnnotation, setNewAnnotation] = useState('')
-  const [newCategory, setNewCategory] = useState('note')
-  const [currentTime, setCurrentTime] = useState(0)
+  const [documentMode, setDocumentMode] = useState(false)
   const [saving, setSaving] = useState(false)
   const [videoLoading, setVideoLoading] = useState(false)
   const [videoDuration, setVideoDuration] = useState(0)
   const [exportOpen, setExportOpen] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
-  const [filterTag, setFilterTag] = useState<string | null>(null)
-  const [documentMode, setDocumentMode] = useState(false)
+  const [currentTime, setCurrentTime] = useState(0)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const exportMenuRef = useRef<HTMLDivElement>(null)
-
-  const filteredAnnotations = useMemo(() => {
-    if (!filterTag) return currentAnnotations
-    return currentAnnotations.filter((a) => a.category === filterTag)
-  }, [currentAnnotations, filterTag])
 
   const loadVideoAnnotations = useCallback(async (videoId: string) => {
     if (!userId) return
@@ -131,7 +122,7 @@ export function AnnotateView() {
       setSaving(true)
       const annotation = await apiFetch(`/api/videos/${currentVideo.id}/annotations`, {
         method: 'POST',
-        body: JSON.stringify({ content: newAnnotation.trim(), timestamp: currentTime, category: newCategory }),
+        body: JSON.stringify({ content: newAnnotation.trim(), timestamp: currentTime }),
       })
 
       setCurrentAnnotations([...currentAnnotations, annotation])
@@ -143,11 +134,11 @@ export function AnnotateView() {
     }
   }
 
-  const handleEditAnnotation = async (id: string, content: string, category: string) => {
+  const handleEditAnnotation = async (id: string, content: string) => {
     try {
       const updated = await apiFetch(`/api/annotations/${id}`, {
         method: 'PUT',
-        body: JSON.stringify({ content, category }),
+        body: JSON.stringify({ content }),
       })
       setCurrentAnnotations(currentAnnotations.map((a) => (a.id === id ? updated : a)))
     } catch (err) {
@@ -454,11 +445,6 @@ export function AnnotateView() {
               </span>
             </div>
 
-            {/* Tag selector */}
-            <div className="mb-3">
-              <TagSelector value={newCategory} onChange={setNewCategory} />
-            </div>
-
             <div className="flex gap-2">
               <textarea
                 ref={inputRef}
@@ -494,16 +480,7 @@ export function AnnotateView() {
             <div className="flex items-center gap-2 mb-3">
               <GripVertical className="w-4 h-4 text-violet-400" />
               <h3 className="text-sm font-semibold text-foreground">Annotations</h3>
-              <span className="text-xs text-muted-foreground">({filteredAnnotations.length})</span>
-            </div>
-
-            {/* Tag filter bar */}
-            <div className="mb-4">
-              <TagFilterBar
-                selectedTag={filterTag}
-                onSelectTag={setFilterTag}
-                annotations={currentAnnotations}
-              />
+              <span className="text-xs text-muted-foreground">({currentAnnotations.length})</span>
             </div>
 
             <div ref={listRef} className="space-y-3 max-h-[calc(100vh-14rem)] overflow-y-auto pr-1 scrollbar-thin">
@@ -517,7 +494,7 @@ export function AnnotateView() {
                     </div>
                   ))}
                 </>
-              ) : filteredAnnotations.length === 0 ? (
+              ) : currentAnnotations.length === 0 ? (
                 <motion.div
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
@@ -525,21 +502,20 @@ export function AnnotateView() {
                 >
                   <MessageSquare className="w-8 h-8 text-violet-300 mx-auto mb-3" />
                   <p className="text-sm text-muted-foreground">
-                    {filterTag ? 'No annotations match this filter' : 'No annotations yet'}
+                    No annotations yet
                   </p>
                   <p className="text-xs text-muted-foreground mt-1">
-                    {filterTag ? 'Try selecting a different category' : 'Play the video and add your first note'}
+                    Play the video and add your first note
                   </p>
                 </motion.div>
               ) : (
                 <AnimatePresence>
-                  {filteredAnnotations.map((annotation) => (
+                  {currentAnnotations.map((annotation) => (
                     <AnnotationItem
                       key={annotation.id}
                       id={annotation.id}
                       content={annotation.content}
                       timestamp={annotation.timestamp}
-                      category={annotation.category}
                       commentCount={annotation._count?.comments}
                       onTimestampClick={() => seekTo(annotation.timestamp)}
                       onEdit={isReadOnly ? undefined : handleEditAnnotation}

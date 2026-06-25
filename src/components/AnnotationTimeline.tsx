@@ -3,14 +3,12 @@
 import { useState, useRef, useCallback, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { formatTimestamp } from '@/lib/api'
-import { getTagById } from '@/lib/tags'
 import { cn } from '@/lib/utils'
 
 interface Annotation {
   id: string
   content: string
   timestamp: number
-  category?: string
 }
 
 interface AnnotationTimelineProps {
@@ -102,7 +100,6 @@ export function AnnotationTimeline({
   )
 
   const hoveredAnnotation = sorted.find((a) => a.id === hoveredId)
-  const hoveredTag = hoveredAnnotation ? getTagById(hoveredAnnotation.category || 'note') : getTagById('note')
 
   if (sorted.length === 0) return null
 
@@ -146,7 +143,6 @@ export function AnnotationTimeline({
             sorted.every(
               (a) => Math.abs(a.timestamp - currentTime) >= Math.abs(annotation.timestamp - currentTime)
             )
-          const tag = getTagById(annotation.category || 'note')
 
           return (
             <motion.button
@@ -170,7 +166,7 @@ export function AnnotationTimeline({
               {/* Outer pulse ring for nearest marker */}
               {isNearest && !isHovered && (
                 <motion.div
-                  className={cn('absolute -inset-2 rounded-full', tag.timelineRing)}
+                  className="absolute -inset-2 rounded-full bg-violet-400/20"
                   animate={{ scale: [1, 1.8], opacity: [0.6, 0] }}
                   transition={{ duration: 1.5, repeat: Infinity, ease: 'easeOut' }}
                 />
@@ -179,13 +175,12 @@ export function AnnotationTimeline({
               {/* Marker dot */}
               <motion.div
                 className={cn(
-                  'relative rounded-full transition-colors duration-200',
+                  'relative rounded-full transition-colors duration-200 bg-violet-400',
                   isHovered
                     ? 'w-5 h-5'
                     : isNearest
                       ? 'w-4 h-4'
                       : 'w-3 h-3',
-                  tag.timelineColor
                 )}
                 whileHover={{ scale: 1.3 }}
                 whileTap={{ scale: 0.9 }}
@@ -217,7 +212,7 @@ export function AnnotationTimeline({
                 <div className="absolute left-1/2 -translate-x-1/2 top-full w-0 h-0 border-l-[6px] border-l-transparent border-r-[6px] border-r-transparent border-t-[6px] border-t-violet-800 dark:border-t-violet-700" />
                 <div className="w-56 rounded-xl bg-violet-900 dark:bg-violet-800 text-white px-3.5 py-2.5 shadow-xl shadow-violet-900/30">
                   <div className="flex items-center gap-1.5 mb-1">
-                    <div className={cn('w-1.5 h-1.5 rounded-full', hoveredTag.timelineDot)} />
+                    <div className="w-1.5 h-1.5 rounded-full bg-violet-300" />
                     <span className="text-[10px] font-mono font-semibold text-violet-300 uppercase tracking-wide">
                       {formatTimestamp(hoveredAnnotation.timestamp)}
                     </span>
