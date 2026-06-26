@@ -252,27 +252,55 @@ export function AnnotateView() {
     }
   }
 
-  const seekTo = (time: number) => postToPlayer('seekTo', [time, true])
-  const playVideo = () => postToPlayer('playVideo')
-  const pauseVideo = () => postToPlayer('pauseVideo')
+  const seekTo = useCallback((time: number) => postToPlayer('seekTo', [time, true]), [postToPlayer])
+  const playVideo = useCallback(() => postToPlayer('playVideo'), [postToPlayer])
+  const pauseVideo = useCallback(() => postToPlayer('pauseVideo'), [postToPlayer])
 
-  // Auto-pause at segment end time
-  useEffect(() => {
-    if (!activeSegment || segmentPausedRef.current) return
-    if (currentTime >= activeSegment.endTime - 0.3 && currentTime <= activeSegment.endTime + 0.5) {
-      segmentPausedRef.current = true
-      pauseVideo()
-      // Auto-advance annotation playlist
-      const apItems = currentAnnotationPlaylist?.items
-      if (apItems && annotationPlaylistIndex < apItems.length - 1) {
-        const nextIdx = annotationPlaylistIndex + 1
-        const goNext = (window as unknown as Record<string, (i: number) => Promise<void>>).__apGoToIndex
-        if (goNext) {
-          setTimeout(() => goNext(nextIdx), 600)
-        }
+  // Helper to advance annotation playlist after segment ends
+  const maybeAdvancePlaylist = useCallback(() => {
+    const apItems = currentAnnotationPlaylist?.items
+    if (apItems && annotationPlaylistIndex < apItems.length - 1) {
+      const nextIdx = annotationPlaylistIndex + 1
+      const goNext = (window as unknown as Record<string, (i: number) => Promise<void>>).__apGoToIndex
+      if (goNext) {
+        setTimeout(() => goNext(nextIdx), 600)
       }
     }
-  }, [currentTime, activeSegment, pauseVideo, currentAnnotationPlaylist, annotationPlaylistIndex])
+  }, [currentAnnotationPlaylist, annotationPlaylistIndex])
+
+  // Enforce segment bounds: pause at end, snap back if time skips past, snap to start if seeking before
+  useEffect(() => {
+    if (!activeSegment) {
+      segmentPausedRef.current = false
+      return
+    }
+    const { startTime, endTime } = activeSegment
+
+    // Went past end time — pause and seek back to end
+    if (currentTime > endTime + 0.5) {
+      pauseVideo()
+      seekTo(endTime)
+      segmentPausedRef.current = true
+      maybeAdvancePlaylist()
+      return
+    }
+
+    // Reached end time — pause in place
+    if (!segmentPausedRef.current && currentTime >= endTime - 0.3 && currentTime <= endTime + 0.5) {
+      segmentPausedRef.current = true
+      pauseVideo()
+      maybeAdvancePlaylist()
+      return
+    }
+
+    // User seeked before start — snap to start and pause
+    if (currentTime < startTime - 0.5) {
+      seekTo(startTime)
+      segmentPausedRef.current = true
+      pauseVideo()
+      return
+    }
+  }, [currentTime, activeSegment, pauseVideo, seekTo, maybeAdvancePlaylist])
 
   const handleSegmentPlay = useCallback((annotation: Annotation) => {
     const startTime = annotation.timestamp

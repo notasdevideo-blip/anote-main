@@ -78,37 +78,26 @@ export default function SharedVideoPage() {
   const [activeSegment, setActiveSegment] = useState<{ startTime: number; endTime: number; annotationId: string } | null>(null)
   const segmentPausedRef = useRef(false)
 
-  const pauseVideo = useCallback(() => {
+  const postToPlayer = useCallback((func: string, args: unknown[] = []) => {
     const iframe = document.querySelector('iframe')
     if (iframe?.contentWindow) {
       iframe.contentWindow.postMessage(
-        '{"event":"command","func":"pauseVideo","args":[]}',
+        JSON.stringify({ event: 'command', func, args }),
         '*'
       )
     }
   }, [])
 
-  const playVideo = useCallback(() => {
-    const iframe = document.querySelector('iframe')
-    if (iframe?.contentWindow) {
-      iframe.contentWindow.postMessage(
-        '{"event":"command","func":"playVideo","args":[]}',
-        '*'
-      )
-    }
-  }, [])
+  const seekTo = useCallback((time: number) => postToPlayer('seekTo', [time, true]), [postToPlayer])
+  const pauseVideo = useCallback(() => postToPlayer('pauseVideo'), [postToPlayer])
+  const playVideo = useCallback(() => postToPlayer('playVideo'), [postToPlayer])
 
-  // Enforce segment bounds: pause at end, snap back if user seeks outside range
+  // Enforce segment bounds: pause at end, snap back if time skips past, snap to start if seeking before
   useEffect(() => {
     if (!activeSegment) {
       segmentPausedRef.current = false
       return
     }
-    segmentPausedRef.current = false
-  }, [activeSegment])
-
-  useEffect(() => {
-    if (!activeSegment) return
     const { startTime, endTime } = activeSegment
 
     // Went past end time — pause and seek back to end
@@ -126,35 +115,34 @@ export default function SharedVideoPage() {
       return
     }
 
-    // User seeked before start — snap to start
+    // User seeked before start — snap to start and pause
     if (currentTime < startTime - 0.5) {
       seekTo(startTime)
       segmentPausedRef.current = true
       pauseVideo()
       return
     }
-  }, [currentTime, activeSegment, pauseVideo])
+  }, [currentTime, activeSegment, pauseVideo, seekTo])
 
-  const handleSegmentPlay = (annotation: Annotation) => {
+  const handleSegmentPlay = useCallback((annotation: Annotation) => {
     const startTime = annotation.timestamp
     const endTime = annotation.endTime
     if (endTime != null && endTime > startTime) {
+      segmentPausedRef.current = false
       setActiveSegment({ startTime, endTime, annotationId: annotation.id })
       seekTo(startTime)
-      // Small delay to let seek settle, then play
       setTimeout(() => playVideo(), 300)
     } else {
-      // No end time — just seek
       setActiveSegment(null)
       seekTo(startTime)
     }
-  }
+  }, [seekTo, playVideo])
 
-  const stopSegment = () => {
+  const stopSegment = useCallback(() => {
     setActiveSegment(null)
     segmentPausedRef.current = false
     pauseVideo()
-  }
+  }, [pauseVideo])
 
   const annotations = shareData?.video.annotations || []
   const canEdit = shareData?.share.effectivePermission === 'edit'
@@ -202,16 +190,6 @@ export default function SharedVideoPage() {
     document.addEventListener('mousedown', handler)
     return () => document.removeEventListener('mousedown', handler)
   }, [exportOpen])
-
-  const seekTo = (time: number) => {
-    const iframe = document.querySelector('iframe')
-    if (iframe?.contentWindow) {
-      iframe.contentWindow.postMessage(
-        `{"event":"command","func":"seekTo","args":[${time}, true]}`,
-        '*'
-      )
-    }
-  }
 
   const handleAddAnnotation = async () => {
     if (!shareData || !userId || !newAnnotation.trim() || !canEdit) return
