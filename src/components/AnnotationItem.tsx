@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { Pencil, Trash2, Check, X } from 'lucide-react'
 import { TimestampBadge } from './TimestampBadge'
-import { TimeRangeInput, parseTimeLabel } from './TimeRangeInput'
+import { parseTimeLabel } from './TimeRangeInput'
 import { CommentThread } from './CommentThread'
 import { cn } from '@/lib/utils'
 
@@ -122,17 +122,18 @@ export function AnnotationItem({
       <div className="flex items-start gap-3">
         <div className="flex-shrink-0 mt-0.5">
           {editing ? (
-            <div className="pt-0.5">
-              <TimeRangeInput
-                startTime={editStart}
-                endTime={editEnd}
-                onStartChange={(v) => { setTimeError(''); setEditStart(v) }}
-                onEndChange={(v) => { setTimeError(''); setEditEnd(v) }}
-                currentLabel={toLabel(timestamp)}
-                currentTime={currentTime}
-                error={timeError}
-              />
-            </div>
+            <TimestampBadge
+              seconds={Math.round(timestamp)}
+              endTime={endTime ?? null}
+              editable={true}
+              currentTime={currentTime}
+              onTimeChange={(start, end) => {
+                setEditStart(toLabel(start))
+                setEditEnd(end != null ? toLabel(end) : '')
+                setTimeError('')
+              }}
+              forceEditing
+            />
           ) : (
             <TimestampBadge
               seconds={timestamp}

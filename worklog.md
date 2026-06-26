@@ -40,3 +40,21 @@ Stage Summary:
 - Full playlist CRUD with ordered video management
 - Sequential video navigation with prev/next in the annotation viewer
 - Build passes with 0 errors, all 4 new API routes registered
+---
+Task ID: 2
+Agent: main
+Task: Add timestamp editing (In/Out point popover) inside the annotation edit panel
+
+Work Log:
+- Analyzed existing code: AnnotationItem uses TimeRangeInput in edit mode; TimestampBadge has a richer popover editor
+- Added `forceEditing` prop to TimestampBadge for inline embedded mode
+- When `forceEditing=true`: renders card inline (no floating popover), hides Save/Cancel buttons, disables click-outside dismissal, lets parent handle Enter/Escape, syncs time values to parent in real-time via `notifyParent`
+- Replaced TimeRangeInput in AnnotationItem's edit mode with TimestampBadge using `forceEditing`
+- Moved `notifyParent` callback before `setToNow`/`clearEnd` to fix reference ordering
+- Initialized edit state lazily with `forceEditing` values to avoid flash
+- Disabled `autoFocus` on time input in forceEditing mode (textarea gets focus instead)
+
+Stage Summary:
+- Modified files: src/components/TimestampBadge.tsx, src/components/AnnotationItem.tsx
+- The annotation edit panel now shows the same rich In/Out point editor (with Now buttons, duration display, clear button, live validation) that was previously only available via the TimestampBadge popover
+- Build passes with no errors
