@@ -19,6 +19,7 @@ export async function GET(
           youtubeId: true,
           title: true,
           thumbnailUrl: true,
+          filePath: true,
         },
       },
       user: {

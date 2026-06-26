@@ -19,11 +19,13 @@ import {
   Monitor,
   BookOpen,
   Film,
+  Upload,
 } from 'lucide-react'
 import { useAppStore, type VideoWithCounts, type Annotation } from '@/store/useAppStore'
-import { apiFetch, extractYouTubeId, formatTimestamp } from '@/lib/api'
+import { apiFetch, extractYouTubeId, isDirectVideoUrl, formatTimestamp } from '@/lib/api'
 import { exportAnnotations, type ExportFormat } from '@/lib/export'
 import { YouTubePlayer } from '@/components/YouTubePlayer'
+import { NativeVideoPlayer } from '@/components/NativeVideoPlayer'
 import { AnnotationTimeline } from '@/components/AnnotationTimeline'
 import { AnnotationItem } from '@/components/AnnotationItem'
 import { CategoryPicker } from '@/components/CategoryPicker'
@@ -58,10 +60,13 @@ export function AnnotateView() {
     setAnnotationPlaylistIndex,
   } = useAppStore()
 
+  const isNativeVideo = Boolean(currentVideo?.filePath)
   const isReadOnly = sharedVideoPermission === 'view'
 
   const [url, setUrl] = useState('')
   const [loading, setLoading] = useState(false)
+  const [uploading, setUploading] = useState(false)
+  const [uploadProgress, setUploadProgress] = useState(0)
   const [newAnnotation, setNewAnnotation] = useState('')
   const [newCategory, setNewCategory] = useState<string | null>(null)
   const [documentMode, setDocumentMode] = useState(false)
@@ -83,6 +88,11 @@ export function AnnotateView() {
   const listRef = useRef<HTMLDivElement>(null)
   const exportMenuRef = useRef<HTMLDivElement>(null)
   const splitContainerRef = useRef<HTMLDivElement>(null)
+
+  // Imperative commands for NativeVideoPlayer
+  const [nativeSeekTo, setNativeSeekTo] = useState<number | null>(null)
+  const [nativePlayCmd, setNativePlayCmd] = useState(0)
+  const [nativePauseCmd, setNativePauseCmd] = useState(0)
 
   // ─── Resizable split panel ───
   const MIN_VIDEO_PCT = 30
@@ -149,14 +159,20 @@ export function AnnotateView() {
   }, [currentVideo?.id])
 
   const handleSubmitUrl = async () => {
-    const ytId = extractYouTubeId(url.trim())
-    if (!ytId) return
+    const trimmed = url.trim()
+    const ytId = extractYouTubeId(trimmed)
+    const isVideo = !ytId && isDirectVideoUrl(trimmed)
+    if (!ytId && !isVideo) return
 
     try {
       setLoading(true)
+      const body = ytId
+        ? { youtubeUrl: trimmed }
+        : { videoUrl: trimmed }
+
       const video = await apiFetch('/api/videos', {
         method: 'POST',
-        body: JSON.stringify({ youtubeUrl: url.trim() }),
+        body: JSON.stringify(body),
       })
 
       setCurrentVideo(video)
@@ -174,6 +190,51 @@ export function AnnotateView() {
       console.error(err)
     } finally {
       setLoading(false)
+    }
+  }
+
+  const handleUploadVideo = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file || !userId) return
+
+    try {
+      setUploading(true)
+      setUploadProgress(0)
+
+      const formData = new FormData()
+      formData.append('video', file)
+
+      // Simulate progress (fetch doesn't support upload progress natively)
+      const progressInterval = setInterval(() => {
+        setUploadProgress((p) => Math.min(p + Math.random() * 15, 90))
+      }, 300)
+
+      const video = await apiFetch('/api/videos/upload', {
+        method: 'POST',
+        body: formData,
+      })
+
+      clearInterval(progressInterval)
+      setUploadProgress(100)
+
+      setCurrentVideo(video)
+      setCurrentAnnotations([])
+
+      if (!videos.find((v) => v.id === video.id)) {
+        setVideos([video, ...videos])
+      }
+
+      try {
+        const annotations = await apiFetch(`/api/videos/${video.id}/annotations`)
+        setCurrentAnnotations(annotations)
+      } catch {}
+
+      setUrl('')
+    } catch (err) {
+      console.error(err)
+    } finally {
+      setUploading(false)
+      setUploadProgress(0)
     }
   }
 
@@ -243,7 +304,9 @@ export function AnnotateView() {
     return () => setSharedVideoPermission(null)
   }, [])
 
-  const postToPlayer = (func: string, args: unknown[] = []) => {
+  // ─── Player control abstractions (works for both YouTube & native) ───
+  const postToPlayer = useCallback((func: string, args: unknown[] = []) => {
+    if (isNativeVideo) return // native player uses state-based commands
     const iframe = document.querySelector('iframe')
     if (iframe?.contentWindow) {
       iframe.contentWindow.postMessage(
@@ -251,11 +314,51 @@ export function AnnotateView() {
         '*'
       )
     }
-  }
+  }, [isNativeVideo])
 
-  const seekTo = useCallback((time: number) => postToPlayer('seekTo', [time, true]), [postToPlayer])
-  const playVideo = useCallback(() => postToPlayer('playVideo'), [postToPlayer])
-  const pauseVideo = useCallback(() => postToPlayer('pauseVideo'), [postToPlayer])
+  const seekTo = useCallback((time: number) => {
+    if (isNativeVideo) {
+      setNativeSeekTo(time)
+      // Reset so the same time can be triggered again
+      setTimeout(() => setNativeSeekTo(null), 50)
+    } else {
+      const iframe = document.querySelector('iframe')
+      if (iframe?.contentWindow) {
+        iframe.contentWindow.postMessage(
+          JSON.stringify({ event: 'command', func: 'seekTo', args: [time, true] }),
+          '*'
+        )
+      }
+    }
+  }, [isNativeVideo])
+
+  const playVideo = useCallback(() => {
+    if (isNativeVideo) {
+      setNativePlayCmd((n) => n + 1)
+    } else {
+      const iframe = document.querySelector('iframe')
+      if (iframe?.contentWindow) {
+        iframe.contentWindow.postMessage(
+          JSON.stringify({ event: 'command', func: 'playVideo', args: [] }),
+          '*'
+        )
+      }
+    }
+  }, [isNativeVideo])
+
+  const pauseVideo = useCallback(() => {
+    if (isNativeVideo) {
+      setNativePauseCmd((n) => n + 1)
+    } else {
+      const iframe = document.querySelector('iframe')
+      if (iframe?.contentWindow) {
+        iframe.contentWindow.postMessage(
+          JSON.stringify({ event: 'command', func: 'pauseVideo', args: [] }),
+          '*'
+        )
+      }
+    }
+  }, [isNativeVideo])
 
   // Helper to advance annotation playlist after segment ends
   const maybeAdvancePlaylist = useCallback(() => {
@@ -413,7 +516,7 @@ export function AnnotateView() {
             Start Annotating
           </h1>
           <p className="text-sm text-muted-foreground mt-2 max-w-md mx-auto">
-            Paste a YouTube video URL to begin adding timestamped annotations to any video
+            Paste a YouTube URL or upload a video file to begin adding timestamped annotations
           </p>
         </motion.div>
 
@@ -421,33 +524,80 @@ export function AnnotateView() {
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.1 }}
-          className="rounded-2xl border border-violet-100 dark:border-violet-800/30 bg-white/80 dark:bg-slate-950/40 backdrop-blur-sm p-6"
+          className="rounded-2xl border border-violet-100 dark:border-violet-800/30 bg-white/80 dark:bg-slate-950/40 backdrop-blur-sm p-6 space-y-4"
         >
-          <label className="block text-sm font-medium text-foreground mb-2">YouTube URL</label>
-          <div className="flex gap-2">
-            <input
-              type="url"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleSubmitUrl()}
-              placeholder="https://www.youtube.com/watch?v=..."
-              className="flex-1 px-4 py-2.5 rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white dark:bg-slate-950/50 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
-            />
-            <button
-              onClick={handleSubmitUrl}
-              disabled={loading || !url.trim()}
-              className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 text-white text-sm font-medium shadow-lg shadow-violet-500/25 hover:shadow-violet-500/40 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.98]"
-            >
-              {loading ? (
-                <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-              ) : (
-                'Load'
-              )}
-            </button>
+          {/* URL input */}
+          <div>
+            <label className="block text-sm font-medium text-foreground mb-2">Video URL</label>
+            <div className="flex gap-2">
+              <input
+                type="url"
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleSubmitUrl()}
+                placeholder="https://www.youtube.com/watch?v=... or direct video URL (.mp4, .webm...)"
+                className="flex-1 px-4 py-2.5 rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white dark:bg-slate-950/50 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
+              />
+              <button
+                onClick={handleSubmitUrl}
+                disabled={loading || !url.trim()}
+                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 text-white text-sm font-medium shadow-lg shadow-violet-500/25 hover:shadow-violet-500/40 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.98]"
+              >
+                {loading ? (
+                  <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                ) : (
+                  'Load'
+                )}
+              </button>
+            </div>
+            <p className="text-xs text-muted-foreground mt-2">
+              Supports YouTube URLs and direct video links (MP4, WebM, OGG, MOV, AVI, MKV)
+            </p>
           </div>
-          <p className="text-xs text-muted-foreground mt-2">
-            Supports youtube.com, youtu.be, and embed URLs
-          </p>
+
+          {/* Divider */}
+          <div className="relative">
+            <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-violet-100 dark:border-violet-800/30" /></div>
+            <div className="relative flex justify-center"><span className="px-3 bg-white/80 dark:bg-slate-950/40 text-xs text-muted-foreground">or</span></div>
+          </div>
+
+          {/* Upload */}
+          <div>
+            <label className="block text-sm font-medium text-foreground mb-2">Upload Video</label>
+            <label
+              className={cn(
+                'flex flex-col items-center justify-center gap-2 px-4 py-6 rounded-xl border-2 border-dashed cursor-pointer transition-all',
+                uploading
+                  ? 'border-violet-300 bg-violet-50/50 dark:bg-violet-950/20'
+                  : 'border-violet-200 dark:border-violet-800/40 hover:border-violet-400 dark:hover:border-violet-600 hover:bg-violet-50/50 dark:hover:bg-violet-950/20'
+              )}
+            >
+              {uploading ? (
+                <>
+                  <div className="w-8 h-8 border-2 border-violet-300 border-t-violet-600 rounded-full animate-spin" />
+                  <span className="text-sm text-violet-600 dark:text-violet-400 font-medium">Uploading... {Math.round(uploadProgress)}%</span>
+                  <div className="w-48 h-1.5 rounded-full bg-violet-100 dark:bg-violet-900/30 overflow-hidden">
+                    <div className="h-full rounded-full bg-violet-500 transition-all" style={{ width: `${uploadProgress}%` }} />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <Upload className="w-6 h-6 text-violet-400" />
+                  <span className="text-sm text-muted-foreground">
+                    <span className="font-medium text-violet-600 dark:text-violet-400">Click to upload</span> or drag & drop
+                  </span>
+                  <span className="text-[11px] text-muted-foreground">MP4, WebM, OGG, MOV, AVI, MKV — max 500 MB</span>
+                </>
+              )}
+              <input
+                type="file"
+                accept="video/*"
+                onChange={handleUploadVideo}
+                disabled={uploading}
+                className="hidden"
+              />
+            </label>
+          </div>
         </motion.div>
       </div>
     )
@@ -660,11 +810,22 @@ export function AnnotateView() {
           className="space-y-4 shrink-0 w-full"
           style={{ flexBasis: `${splitPct}%` }}
         >
-          <YouTubePlayer
-            youtubeId={currentVideo.youtubeId}
-            onTimeUpdate={setCurrentTime}
-            onDurationChange={setVideoDuration}
-          />
+          {isNativeVideo ? (
+            <NativeVideoPlayer
+              src={currentVideo.filePath}
+              onTimeUpdate={setCurrentTime}
+              onDurationChange={setVideoDuration}
+              seekToTime={nativeSeekTo}
+              playCommand={nativePlayCmd}
+              pauseCommand={nativePauseCmd}
+            />
+          ) : (
+            <YouTubePlayer
+              youtubeId={currentVideo.youtubeId}
+              onTimeUpdate={setCurrentTime}
+              onDurationChange={setVideoDuration}
+            />
+          )}
 
           {/* Annotation timeline */}
           <div className="rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white/80 dark:bg-slate-950/40 backdrop-blur-sm p-4">

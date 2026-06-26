@@ -14,6 +14,7 @@ export interface PlaylistVideoItem {
     youtubeUrl?: string
     title: string
     thumbnailUrl: string
+    filePath?: string
     _count: { annotations: number }
   }
 }
@@ -35,6 +36,8 @@ export interface VideoWithCounts {
   youtubeId: string
   title: string
   thumbnailUrl: string
+  filePath: string
+  fileSize: number
   userId: string
   createdAt: string
   updatedAt: string
@@ -52,7 +55,7 @@ export interface Annotation {
   userId: string
   createdAt: string
   updatedAt: string
-  video?: { id: string; title: string; youtubeId: string }
+  video?: { id: string; title: string; youtubeId: string; filePath?: string }
   user?: { id: string; name: string }
   _count?: { comments: number }
 }
@@ -78,7 +81,7 @@ export interface VideoShare {
   permission: 'view' | 'edit'
   isActive: boolean
   createdAt: string
-  video?: { id: string; title: string; youtubeId: string; thumbnailUrl: string }
+  video?: { id: string; title: string; youtubeId: string; thumbnailUrl: string; filePath?: string }
 }
 
 export interface Workspace {

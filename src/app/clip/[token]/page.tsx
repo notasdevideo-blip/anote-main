@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { apiFetch, formatTimestamp } from '@/lib/api'
 import { YouTubePlayer } from '@/components/YouTubePlayer'
+import { NativeVideoPlayer } from '@/components/NativeVideoPlayer'
 import { cn } from '@/lib/utils'
 
 interface ClipData {
@@ -31,6 +32,7 @@ interface ClipData {
     youtubeId: string
     title: string
     thumbnailUrl: string
+    filePath?: string
   }
   user: {
     id: string
@@ -55,26 +57,59 @@ export default function ClipPage() {
   const segmentStartingRef = useRef(false)
   const hasAutoPlayedRef = useRef(false)
 
-  const postToPlayer = useCallback((func: string, args: unknown[] = []) => {
-    const iframe = document.querySelector('iframe')
-    if (iframe?.contentWindow) {
-      iframe.contentWindow.postMessage(
-        JSON.stringify({ event: 'command', func, args }),
-        '*'
-      )
-    }
-  }, [])
+  // Imperative commands for NativeVideoPlayer
+  const [nativeSeekTo, setNativeSeekTo] = useState<number | null>(null)
+  const [nativePlayCmd, setNativePlayCmd] = useState(0)
+  const [nativePauseCmd, setNativePauseCmd] = useState(0)
 
-  const seekTo = useCallback((time: number) => postToPlayer('seekTo', [time, true]), [postToPlayer])
+  const isNativeVideo = Boolean(clip?.video.filePath)
+
+  // ─── Player control abstractions (works for both YouTube & native) ───
+  const seekTo = useCallback((time: number) => {
+    if (isNativeVideo) {
+      setNativeSeekTo(time)
+      setTimeout(() => setNativeSeekTo(null), 50)
+    } else {
+      const iframe = document.querySelector('iframe')
+      if (iframe?.contentWindow) {
+        iframe.contentWindow.postMessage(
+          JSON.stringify({ event: 'command', func: 'seekTo', args: [time, true] }),
+          '*'
+        )
+      }
+    }
+  }, [isNativeVideo])
+
   const playVideo = useCallback(() => {
-    postToPlayer('playVideo')
+    if (isNativeVideo) {
+      setNativePlayCmd((n) => n + 1)
+    } else {
+      const iframe = document.querySelector('iframe')
+      if (iframe?.contentWindow) {
+        iframe.contentWindow.postMessage(
+          JSON.stringify({ event: 'command', func: 'playVideo', args: [] }),
+          '*'
+        )
+      }
+    }
     setPlaying(true)
     setEnded(false)
-  }, [postToPlayer])
+  }, [isNativeVideo])
+
   const pauseVideo = useCallback(() => {
-    postToPlayer('pauseVideo')
+    if (isNativeVideo) {
+      setNativePauseCmd((n) => n + 1)
+    } else {
+      const iframe = document.querySelector('iframe')
+      if (iframe?.contentWindow) {
+        iframe.contentWindow.postMessage(
+          JSON.stringify({ event: 'command', func: 'pauseVideo', args: [] }),
+          '*'
+        )
+      }
+    }
     setPlaying(false)
-  }, [postToPlayer])
+  }, [isNativeVideo])
 
   // Load clip data
   useEffect(() => {
@@ -149,12 +184,12 @@ export default function ClipPage() {
     }
   }, [currentTime, clip, ended, pauseVideo, seekTo, playing])
 
-  // Listen for YouTube state changes via message event
+  // Listen for YouTube state changes via message event (only relevant for YouTube)
   useEffect(() => {
+    if (isNativeVideo) return
     const handler = (event: MessageEvent) => {
       if (event.data?.event === 'onStateChange') {
         if (event.data.info === 1) {
-          // Playing
           setPlaying(true)
         } else {
           setPlaying(false)
@@ -163,7 +198,7 @@ export default function ClipPage() {
     }
     window.addEventListener('message', handler)
     return () => window.removeEventListener('message', handler)
-  }, [])
+  }, [isNativeVideo])
 
   const handleReplay = () => {
     if (!clip) return
@@ -282,12 +317,24 @@ export default function ClipPage() {
               )}
             </div>
 
-            <YouTubePlayer
-              youtubeId={clip.video.youtubeId}
-              onTimeUpdate={setCurrentTime}
-              onDurationChange={setVideoDuration}
-              className="rounded-t-none"
-            />
+            {isNativeVideo ? (
+              <NativeVideoPlayer
+                src={clip.video.filePath!}
+                onTimeUpdate={setCurrentTime}
+                onDurationChange={setVideoDuration}
+                seekToTime={nativeSeekTo}
+                playCommand={nativePlayCmd}
+                pauseCommand={nativePauseCmd}
+                className="rounded-t-none"
+              />
+            ) : (
+              <YouTubePlayer
+                youtubeId={clip.video.youtubeId}
+                onTimeUpdate={setCurrentTime}
+                onDurationChange={setVideoDuration}
+                className="rounded-t-none"
+              />
+            )}
 
             {/* Controls bar */}
             <div className="flex items-center justify-between rounded-b-xl border border-t-0 border-violet-100 dark:border-violet-800/30 bg-white/80 dark:bg-slate-950/40 backdrop-blur-sm px-4 py-3">
@@ -379,15 +426,17 @@ export default function ClipPage() {
                   {formatTimestamp(clip.startTime)} &rarr; {formatTimestamp(clip.endTime)}
                 </span>
               </div>
-              <a
-                href={`https://www.youtube.com/watch?v=${clip.video.youtubeId}&t=${Math.floor(clip.startTime)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-xs text-violet-600 dark:text-violet-400 hover:underline"
-              >
-                <ExternalLink className="w-3 h-3" />
-                Watch on YouTube
-              </a>
+              {!isNativeVideo && (
+                <a
+                  href={`https://www.youtube.com/watch?v=${clip.video.youtubeId}&t=${Math.floor(clip.startTime)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-xs text-violet-600 dark:text-violet-400 hover:underline"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  Watch on YouTube
+                </a>
+              )}
             </div>
 
             {/* Source video */}

@@ -2,8 +2,10 @@ const userId = typeof window !== 'undefined' ? localStorage.getItem('annotube_us
 
 export async function apiFetch(path: string, options: RequestInit = {}) {
   const uid = userId || localStorage.getItem('annotube_user_id')
+  // Don't set Content-Type for FormData — the browser sets it with the correct boundary
+  const isFormData = options.body instanceof FormData
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
+    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
     ...(options.headers as Record<string, string>),
   }
   if (uid) {
@@ -21,6 +23,17 @@ export function formatTimestamp(seconds: number): string {
   const m = Math.floor(seconds / 60)
   const s = Math.floor(seconds % 60)
   return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`
+}
+
+const VIDEO_EXTENSIONS = /\.(mp4|webm|ogg|mov|avi|mkv|m4v|flv|wmv|3gp)(\?.*)?$/i
+
+export function isDirectVideoUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url)
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+  } catch {
+    return false
+  }
 }
 
 export function extractYouTubeId(url: string): string | null {

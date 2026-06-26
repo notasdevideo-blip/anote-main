@@ -30,10 +30,12 @@ model User {
 
 model Video {
   id          String   @id @default(cuid())
-  youtubeUrl  String
-  youtubeId   String
+  youtubeUrl  String   @default("")
+  youtubeId   String   @default("")
   title       String
   thumbnailUrl String  @default("")
+  filePath    String   @default("")
+  fileSize    Int      @default(0)
   userId      String
   workspaceId String?
   createdAt   DateTime @default(now())

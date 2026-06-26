@@ -27,6 +27,7 @@ import { useAppStore, type Annotation, type VideoWithCounts } from '@/store/useA
 import { apiFetch, formatTimestamp } from '@/lib/api'
 import { exportAnnotations, type ExportFormat } from '@/lib/export'
 import { YouTubePlayer } from '@/components/YouTubePlayer'
+import { NativeVideoPlayer } from '@/components/NativeVideoPlayer'
 import { AnnotationTimeline } from '@/components/AnnotationTimeline'
 import { AnnotationItem } from '@/components/AnnotationItem'
 import { useAnnotationContextMenu } from '@/components/AnnotationContextMenu'
@@ -49,6 +50,7 @@ interface ShareData {
     youtubeId: string
     title: string
     thumbnailUrl: string
+    filePath: string
     createdAt: string
     annotations: Annotation[]
   }
@@ -79,19 +81,56 @@ export default function SharedVideoPage() {
   const segmentPausedRef = useRef(false)
   const segmentStartingRef = useRef(false)
 
-  const postToPlayer = useCallback((func: string, args: unknown[] = []) => {
-    const iframe = document.querySelector('iframe')
-    if (iframe?.contentWindow) {
-      iframe.contentWindow.postMessage(
-        JSON.stringify({ event: 'command', func, args }),
-        '*'
-      )
-    }
-  }, [])
+  // Imperative commands for NativeVideoPlayer
+  const [nativeSeekTo, setNativeSeekTo] = useState<number | null>(null)
+  const [nativePlayCmd, setNativePlayCmd] = useState(0)
+  const [nativePauseCmd, setNativePauseCmd] = useState(0)
 
-  const seekTo = useCallback((time: number) => postToPlayer('seekTo', [time, true]), [postToPlayer])
-  const pauseVideo = useCallback(() => postToPlayer('pauseVideo'), [postToPlayer])
-  const playVideo = useCallback(() => postToPlayer('playVideo'), [postToPlayer])
+  const isNativeVideo = Boolean(shareData?.video.filePath)
+
+  // ─── Player control abstractions (works for both YouTube & native) ───
+  const seekTo = useCallback((time: number) => {
+    if (isNativeVideo) {
+      setNativeSeekTo(time)
+      setTimeout(() => setNativeSeekTo(null), 50)
+    } else {
+      const iframe = document.querySelector('iframe')
+      if (iframe?.contentWindow) {
+        iframe.contentWindow.postMessage(
+          JSON.stringify({ event: 'command', func: 'seekTo', args: [time, true] }),
+          '*'
+        )
+      }
+    }
+  }, [isNativeVideo])
+
+  const playVideo = useCallback(() => {
+    if (isNativeVideo) {
+      setNativePlayCmd((n) => n + 1)
+    } else {
+      const iframe = document.querySelector('iframe')
+      if (iframe?.contentWindow) {
+        iframe.contentWindow.postMessage(
+          JSON.stringify({ event: 'command', func: 'playVideo', args: [] }),
+          '*'
+        )
+      }
+    }
+  }, [isNativeVideo])
+
+  const pauseVideo = useCallback(() => {
+    if (isNativeVideo) {
+      setNativePauseCmd((n) => n + 1)
+    } else {
+      const iframe = document.querySelector('iframe')
+      if (iframe?.contentWindow) {
+        iframe.contentWindow.postMessage(
+          JSON.stringify({ event: 'command', func: 'pauseVideo', args: [] }),
+          '*'
+        )
+      }
+    }
+  }, [isNativeVideo])
 
   // Enforce segment bounds: pause at end, snap back if time skips past, snap to start if seeking before
   // segmentStartingRef prevents false triggers during the initial seek-to-start phase
@@ -411,12 +450,24 @@ export default function SharedVideoPage() {
                 </div>
               )}
 
-              <YouTubePlayer
-                youtubeId={video.youtubeId}
-                onTimeUpdate={setCurrentTime}
-                onDurationChange={setVideoDuration}
-                className={activeSegment ? 'rounded-t-none' : ''}
-              />
+              {isNativeVideo ? (
+                <NativeVideoPlayer
+                  src={video.filePath}
+                  onTimeUpdate={setCurrentTime}
+                  onDurationChange={setVideoDuration}
+                  seekToTime={nativeSeekTo}
+                  playCommand={nativePlayCmd}
+                  pauseCommand={nativePauseCmd}
+                  className={activeSegment ? 'rounded-t-none' : ''}
+                />
+              ) : (
+                <YouTubePlayer
+                  youtubeId={video.youtubeId}
+                  onTimeUpdate={setCurrentTime}
+                  onDurationChange={setVideoDuration}
+                  className={activeSegment ? 'rounded-t-none' : ''}
+                />
+              )}
 
               {/* Timeline */}
               <div className="rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white/80 dark:bg-slate-950/40 backdrop-blur-sm p-4">

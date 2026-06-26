@@ -1,0 +1,610 @@
+     1→'use client'
+     2→
+     3→import { useEffect, useState, useCallback, useRef } from 'react'
+     4→import { useParams, useRouter } from 'next/navigation'
+     5→import { motion, AnimatePresence } from 'framer-motion'
+     6→import {
+     7→  ArrowLeft,
+     8→  Send,
+     9→  MessageSquare,
+    10→  PlusCircle,
+    11→  GripVertical,
+    12→  Download,
+    13→  FileText,
+    14→  FileType,
+    15→  Code,
+    16→  ChevronDown,
+    17→  Share2,
+    18→  Shield,
+    19→  Eye,
+    20→  Pencil,
+    21→  Users,
+    22→  X,
+    23→  Square,
+    24→  Play,
+    25→} from 'lucide-react'
+    26→import { useAppStore, type Annotation, type VideoWithCounts } from '@/store/useAppStore'
+    27→import { apiFetch, formatTimestamp } from '@/lib/api'
+    28→import { exportAnnotations, type ExportFormat } from '@/lib/export'
+    29→import { YouTubePlayer } from '@/components/YouTubePlayer'
+    30→import { AnnotationTimeline } from '@/components/AnnotationTimeline'
+    31→import { AnnotationItem } from '@/components/AnnotationItem'
+    32→import { useAnnotationContextMenu } from '@/components/AnnotationContextMenu'
+    33→import { cn } from '@/lib/utils'
+    34→import { TimeRangeInput, parseTimeLabel } from '@/components/TimeRangeInput'
+    35→
+    36→interface ShareData {
+    37→  share: {
+    38→    id: string
+    39→    token: string
+    40→    permission: string
+    41→    effectivePermission: string
+    42→    sharedWithEmail: string
+    43→    createdAt: string
+    44→  }
+    45→  owner: { id: string; name: string; email: string }
+    46→  video: {
+    47→    id: string
+    48→    youtubeUrl: string
+    49→    youtubeId: string
+    50→    title: string
+    51→    thumbnailUrl: string
+    52→    createdAt: string
+    53→    annotations: Annotation[]
+    54→  }
+    55→}
+    56→
+    57→export default function SharedVideoPage() {
+    58→  const params = useParams()
+    59→  const router = useRouter()
+    60→  const token = params.token as string
+    61→
+    62→  const { userId, setCurrentAnnotations } = useAppStore()
+    63→
+    64→  const [shareData, setShareData] = useState<ShareData | null>(null)
+    65→  const [loading, setLoading] = useState(true)
+    66→  const [error, setError] = useState('')
+    67→  const [currentTime, setCurrentTime] = useState(0)
+    68→  const [videoDuration, setVideoDuration] = useState(0)
+    69→  const [newAnnotation, setNewAnnotation] = useState('')
+    70→  const [newStart, setNewStart] = useState('')
+    71→  const [newEnd, setNewEnd] = useState('')
+    72→  const [saving, setSaving] = useState(false)
+    73→  const [exportOpen, setExportOpen] = useState(false)
+    74→  const exportMenuRef = useRef<HTMLDivElement>(null)
+    75→  const { contextMenu, handleContextMenu, closeContextMenu } = useAnnotationContextMenu()
+    76→
+    77→  // Segment playback state
+    78→  const [activeSegment, setActiveSegment] = useState<{ startTime: number; endTime: number; annotationId: string } | null>(null)
+    79→  const segmentPausedRef = useRef(false)
+    80→  const segmentStartingRef = useRef(false)
+    81→
+    82→  const postToPlayer = useCallback((func: string, args: unknown[] = []) => {
+    83→    const iframe = document.querySelector('iframe')
+    84→    if (iframe?.contentWindow) {
+    85→      iframe.contentWindow.postMessage(
+    86→        JSON.stringify({ event: 'command', func, args }),
+    87→        '*'
+    88→      )
+    89→    }
+    90→  }, [])
+    91→
+    92→  const seekTo = useCallback((time: number) => postToPlayer('seekTo', [time, true]), [postToPlayer])
+    93→  const pauseVideo = useCallback(() => postToPlayer('pauseVideo'), [postToPlayer])
+    94→  const playVideo = useCallback(() => postToPlayer('playVideo'), [postToPlayer])
+    95→
+    96→  // Enforce segment bounds: pause at end, snap back if time skips past, snap to start if seeking before
+    97→  // segmentStartingRef prevents false triggers during the initial seek-to-start phase
+    98→  useEffect(() => {
+    99→    if (!activeSegment) {
+   100→      segmentPausedRef.current = false
+   101→      return
+   102→    }
+   103→    // Skip checks while seeking to the start of a new segment
+   104→    if (segmentStartingRef.current) return
+   105→
+   106→    const { startTime, endTime } = activeSegment
+   107→
+   108→    // Went past end time — pause and seek back to end
+   109→    if (currentTime > endTime + 1.5) {
+   110→      pauseVideo()
+   111→      seekTo(endTime)
+   112→      segmentPausedRef.current = true
+   113→      return
+   114→    }
+   115→
+   116→    // Reached end time — pause in place
+   117→    if (!segmentPausedRef.current && currentTime >= endTime - 0.2 && currentTime <= endTime + 1.5) {
+   118→      segmentPausedRef.current = true
+   119→      pauseVideo()
+   120→      return
+   121→    }
+   122→
+   123→    // User seeked before start — snap to start and pause
+   124→    if (currentTime < startTime - 0.5) {
+   125→      seekTo(startTime)
+   126→      segmentPausedRef.current = true
+   127→      pauseVideo()
+   128→      return
+   129→    }
+   130→  }, [currentTime, activeSegment, pauseVideo, seekTo])
+   131→
+   132→  const handleSegmentPlay = useCallback((annotation: Annotation) => {
+   133→    const startTime = annotation.timestamp
+   134→    const endTime = annotation.endTime
+   135→    segmentPausedRef.current = false
+   136→    segmentStartingRef.current = true
+   137→    if (endTime != null && endTime > startTime) {
+   138→      setActiveSegment({ startTime, endTime, annotationId: annotation.id })
+   139→      seekTo(startTime)
+   140→      setTimeout(() => {
+   141→        playVideo()
+   142→        setTimeout(() => { segmentStartingRef.current = false }, 600)
+   143→      }, 300)
+   144→    } else {
+   145→      setActiveSegment(null)
+   146→      seekTo(startTime)
+   147→      segmentStartingRef.current = false
+   148→    }
+   149→  }, [seekTo, playVideo])
+   150→
+   151→  const stopSegment = useCallback(() => {
+   152→    setActiveSegment(null)
+   153→    segmentPausedRef.current = false
+   154→    pauseVideo()
+   155→  }, [pauseVideo])
+   156→
+   157→  const annotations = shareData?.video.annotations || []
+   158→  const canEdit = shareData?.share.effectivePermission === 'edit'
+   159→
+   160→  const loadShareData = useCallback(async () => {
+   161→    try {
+   162→      setLoading(true)
+   163→      const data = await apiFetch(`/api/shares/${token}`)
+   164→      setShareData(data)
+   165→    } catch (err: unknown) {
+   166→      const msg = err instanceof Error ? err.message : 'Failed to load shared video'
+   167→      setError(msg)
+   168→    } finally {
+   169→      setLoading(false)
+   170→    }
+   171→  }, [token])
+   172→
+   173→  useEffect(() => {
+   174→    loadShareData()
+   175→  }, [loadShareData])
+   176→
+   177→  // Refresh annotations periodically
+   178→  useEffect(() => {
+   179→    if (!shareData) return
+   180→    const interval = setInterval(async () => {
+   181→      try {
+   182→        const data = await apiFetch(`/api/shares/${token}`)
+   183→        setShareData((prev) => {
+   184→          if (!prev) return data
+   185→          return { ...prev, video: { ...prev.video, annotations: data.video.annotations } }
+   186→        })
+   187→      } catch {}
+   188→    }, 8000)
+   189→    return () => clearInterval(interval)
+   190→  }, [shareData, token])
+   191→
+   192→  // Click outside export menu
+   193→  useEffect(() => {
+   194→    if (!exportOpen) return
+   195→    const handler = (e: MouseEvent) => {
+   196→      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
+   197→        setExportOpen(false)
+   198→      }
+   199→    }
+   200→    document.addEventListener('mousedown', handler)
+   201→    return () => document.removeEventListener('mousedown', handler)
+   202→  }, [exportOpen])
+   203→
+   204→  const handleAddAnnotation = async () => {
+   205→    if (!shareData || !userId || !newAnnotation.trim() || !canEdit) return
+   206→
+   207→    const startSec = newStart.trim() ? parseTimeLabel(newStart) : currentTime
+   208→    if (startSec === null) return
+   209→
+   210→    const endSec = newEnd.trim() ? parseTimeLabel(newEnd) : null
+   211→    if (endSec !== null && endSec <= startSec) return
+   212→
+   213→    try {
+   214→      setSaving(true)
+   215→      const annotation = await apiFetch(`/api/videos/${shareData.video.id}/annotations`, {
+   216→        method: 'POST',
+   217→        body: JSON.stringify({ content: newAnnotation.trim(), timestamp: startSec, ...(endSec != null && { endTime: endSec }) }),
+   218→      })
+   219→      setShareData((prev) => {
+   220→        if (!prev) return prev
+   221→        return { ...prev, video: { ...prev.video, annotations: [...prev.video.annotations, annotation] } }
+   222→      })
+   223→      setNewAnnotation('')
+   224→      setNewStart('')
+   225→      setNewEnd('')
+   226→    } catch (err) {
+   227→      console.error(err)
+   228→    } finally {
+   229→      setSaving(false)
+   230→    }
+   231→  }
+   232→
+   233→  const handleSaveAnnotation = async (id: string, data: { content: string; timestamp: number; endTime: number | null; category?: string | null }) => {
+   234→    if (!canEdit) return
+   235→    try {
+   236→      const updated = await apiFetch(`/api/annotations/${id}`, {
+   237→        method: 'PUT',
+   238→        body: JSON.stringify(data),
+   239→      })
+   240→      setShareData((prev) => {
+   241→        if (!prev) return prev
+   242→        return {
+   243→          ...prev,
+   244→          video: {
+   245→            ...prev.video,
+   246→            annotations: prev.video.annotations.map((a) => (a.id === id ? updated : a)),
+   247→          },
+   248→        }
+   249→      })
+   250→    } catch (err) {
+   251→      console.error(err)
+   252→    }
+   253→  }
+   254→
+   255→  const handleTimeChange = async (id: string, start: number, end: number | null) => {
+   256→    if (!canEdit) return
+   257→    try {
+   258→      const updated = await apiFetch(`/api/annotations/${id}`, {
+   259→        method: 'PUT',
+   260→        body: JSON.stringify({ timestamp: start, endTime: end }),
+   261→      })
+   262→      setShareData((prev) => {
+   263→        if (!prev) return prev
+   264→        return {
+   265→          ...prev,
+   266→          video: {
+   267→            ...prev.video,
+   268→            annotations: prev.video.annotations.map((a) => (a.id === id ? updated : a)),
+   269→          },
+   270→        }
+   271→      })
+   272→    } catch (err) {
+   273→      console.error(err)
+   274→    }
+   275→  }
+   276→
+   277→  const handleDeleteAnnotation = async (id: string) => {
+   278→    if (!canEdit) return
+   279→    try {
+   280→      await apiFetch(`/api/annotations/${id}`, { method: 'DELETE' })
+   281→      setShareData((prev) => {
+   282→        if (!prev) return prev
+   283→        return {
+   284→          ...prev,
+   285→          video: {
+   286→            ...prev.video,
+   287→            annotations: prev.video.annotations.filter((a) => a.id !== id),
+   288→          },
+   289→        }
+   290→      })
+   291→    } catch (err) {
+   292→      console.error(err)
+   293→    }
+   294→  }
+   295→
+   296→  const handleExport = (format: ExportFormat) => {
+   297→    if (!shareData) return
+   298→    exportAnnotations(shareData.video.title, shareData.video.youtubeId, annotations, format)
+   299→    setExportOpen(false)
+   300→  }
+   301→
+   302→  const handleKeyDown = (e: React.KeyboardEvent) => {
+   303→    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+   304→      e.preventDefault()
+   305→      handleAddAnnotation()
+   306→    }
+   307→  }
+   308→
+   309→  const filteredAnnotations = annotations
+   310→
+   311→  // Loading state
+   312→  if (loading) {
+   313→    return (
+   314→      <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-br from-slate-50 via-white to-violet-50/30 dark:from-slate-950 dark:via-slate-950 dark:to-violet-950/10">
+   315→        <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-violet-500 to-purple-600 flex items-center justify-center mb-4 shadow-lg shadow-violet-500/30 animate-pulse">
+   316→          <Share2 className="w-7 h-7 text-white" />
+   317→        </div>
+   318→        <p className="text-sm text-muted-foreground animate-pulse">Loading shared video...</p>
+   319→      </div>
+   320→    )
+   321→  }
+   322→
+   323→  // Error state
+   324→  if (error || !shareData) {
+   325→    return (
+   326→      <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-br from-slate-50 via-white to-violet-50/30 dark:from-slate-950 dark:via-slate-950 dark:to-violet-950/10 p-6">
+   327→        <div className="w-16 h-16 rounded-2xl bg-red-100 dark:bg-red-900/30 flex items-center justify-center mb-4">
+   328→          <Shield className="w-8 h-8 text-red-500" />
+   329→        </div>
+   330→        <h2 className="text-lg font-semibold text-foreground mb-2">Link Not Found</h2>
+   331→        <p className="text-sm text-muted-foreground text-center max-w-sm mb-6">
+   332→          {error || 'This share link may have expired or been revoked.'}
+   333→        </p>
+   334→        <button
+   335→          onClick={() => router.push('/')}
+   336→          className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 text-white text-sm font-medium shadow-lg shadow-violet-500/25 hover:shadow-violet-500/40 transition-all"
+   337→        >
+   338→          Go to Annotube
+   339→        </button>
+   340→      </div>
+   341→    )
+   342→  }
+   343→
+   344→  const video = shareData.video
+   345→
+   346→  return (
+   347→    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-violet-50/30 dark:from-slate-950 dark:via-slate-950 dark:to-violet-950/10">
+   348→      {/* Top bar */}
+   349→      <header className="sticky top-0 z-30 h-14 flex items-center gap-3 px-4 md:px-6 border-b border-violet-100/50 dark:border-violet-800/10 bg-white/60 dark:bg-slate-950/60 backdrop-blur-xl">
+   350→        <button
+   351→          onClick={() => router.push('/')}
+   352→          className="p-2 rounded-lg hover:bg-muted transition-colors"
+   353→          aria-label="Go to Annotube"
+   354→        >
+   355→          <ArrowLeft className="w-4 h-4 text-muted-foreground" />
+   356→        </button>
+   357→        <div className="flex items-center gap-2 flex-1 min-w-0">
+   358→          <Share2 className="w-4 h-4 text-violet-500 flex-shrink-0" />
+   359→          <h2 className="text-sm font-semibold text-foreground truncate">Shared Video</h2>
+   360→        </div>
+   361→        <div className="flex items-center gap-2 flex-shrink-0">
+   362→          <div className={cn(
+   363→            'inline-flex items-center gap-1 rounded-lg text-[10px] font-medium px-2 py-1 border',
+   364→            canEdit
+   365→              ? 'bg-emerald-100 text-emerald-700 border-emerald-300'
+   366→              : 'bg-blue-100 text-blue-700 border-blue-300'
+   367→          )}>
+   368→            {canEdit ? <Pencil className="w-2.5 h-2.5" /> : <Eye className="w-2.5 h-2.5" />}
+   369→            {canEdit ? 'Can Edit' : 'Can View'}
+   370→          </div>
+   371→        </div>
+   372→      </header>
+   373→
+   374→      <div className="p-4 md:p-8 max-w-6xl mx-auto">
+   375→        <div className="space-y-6">
+   376→          {/* Shared by banner */}
+   377→          <motion.div
+   378→            initial={{ opacity: 0, y: 12 }}
+   379→            animate={{ opacity: 1, y: 0 }}
+   380→            className="flex items-center gap-3 p-3 rounded-xl bg-violet-50/50 dark:bg-violet-950/20 border border-violet-100/50 dark:border-violet-800/15"
+   381→          >
+   382→            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-violet-200 to-purple-200 dark:from-violet-800 dark:to-purple-800 flex items-center justify-center flex-shrink-0">
+   383→              <span className="text-xs font-semibold text-violet-700 dark:text-violet-300">
+   384→                {shareData.owner.name.charAt(0).toUpperCase()}
+   385→              </span>
+   386→            </div>
+   387→            <div className="flex-1 min-w-0">
+   388→              <p className="text-xs text-foreground">
+   389→                Shared by <strong>{shareData.owner.name}</strong>
+   390→              </p>
+   391→              <p className="text-[10px] text-muted-foreground">
+   392→                Shared with {shareData.share.sharedWithEmail} &middot; {new Date(shareData.share.createdAt).toLocaleDateString()}
+   393→              </p>
+   394→            </div>
+   395→          </motion.div>
+   396→
+   397→          <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+   398→            {/* Video player column */}
+   399→            <div className="lg:col-span-3 space-y-4">
+   400→              {/* Active segment indicator */}
+   401→              {activeSegment && (
+   402→                <div className="flex items-center gap-2 px-3 py-2 rounded-t-xl bg-violet-600 text-white text-xs font-medium">
+   403→                  <Play className="w-3.5 h-3.5" />
+   404→                  <span>Playing segment: <span className="font-mono">{formatTimestamp(activeSegment.startTime)} &rarr; {formatTimestamp(activeSegment.endTime)}</span></span>
+   405→                  <button
+   406→                    onClick={stopSegment}
+   407→                    className="ml-auto inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/20 hover:bg-white/30 transition-colors"
+   408→                  >
+   409→                    <Square className="w-3 h-3" /> Stop
+   410→                  </button>
+   411→                </div>
+   412→              )}
+   413→
+   414→              <YouTubePlayer
+   415→                youtubeId={video.youtubeId}
+   416→                onTimeUpdate={setCurrentTime}
+   417→                onDurationChange={setVideoDuration}
+   418→                className={activeSegment ? 'rounded-t-none' : ''}
+   419→              />
+   420→
+   421→              {/* Timeline */}
+   422→              <div className="rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white/80 dark:bg-slate-950/40 backdrop-blur-sm p-4">
+   423→                <AnnotationTimeline
+   424→                  annotations={annotations}
+   425→                  currentTime={currentTime}
+   426→                  duration={videoDuration}
+   427→                  onSeek={(time) => { setActiveSegment(null); segmentPausedRef.current = false; seekTo(time) }}
+   428→                />
+   429→              </div>
+   430→
+   431→              {/* Video info */}
+   432→              <div className="rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white/80 dark:bg-slate-950/40 backdrop-blur-sm p-4">
+   433→                <div className="flex items-start justify-between gap-3">
+   434→                  <div className="min-w-0 flex-1">
+   435→                    <h2 className="text-sm font-semibold text-foreground leading-snug">{video.title}</h2>
+   436→                    <div className="flex items-center gap-3 mt-2">
+   437→                      <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+   438→                        <MessageSquare className="w-3.5 h-3.5" />
+   439→                        {annotations.length} annotation{annotations.length !== 1 ? 's' : ''}
+   440→                      </span>
+   441→                      <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+   442→                        <Users className="w-3.5 h-3.5" />
+   443→                        {new Set(annotations.map((a) => a.userId)).size} contributor{new Set(annotations.map((a) => a.userId)).size !== 1 ? 's' : ''}
+   444→                      </span>
+   445→                      <span className="text-xs font-mono text-violet-600 dark:text-violet-400">
+   446→                        {formatTimestamp(currentTime)}
+   447→                      </span>
+   448→                    </div>
+   449→                  </div>
+   450→
+   451→                  {/* Export */}
+   452→                  <div className="relative flex-shrink-0" ref={exportMenuRef}>
+   453→                    <button
+   454→                      onClick={() => setExportOpen(!exportOpen)}
+   455→                      disabled={annotations.length === 0}
+   456→                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border border-violet-100 dark:border-violet-800/30 text-violet-700 dark:text-violet-300 bg-violet-50 dark:bg-violet-900/20 hover:bg-violet-100 dark:hover:bg-violet-900/40 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+   457→                    >
+   458→                      <Download className="w-3.5 h-3.5" />
+   459→                      <span className="hidden sm:inline">Export</span>
+   460→                      <ChevronDown className={`w-3 h-3 transition-transform duration-200 ${exportOpen ? 'rotate-180' : ''}`} />
+   461→                    </button>
+   462→
+   463→                    <AnimatePresence>
+   464→                      {exportOpen && (
+   465→                        <motion.div
+   466→                          initial={{ opacity: 0, y: -4, scale: 0.95 }}
+   467→                          animate={{ opacity: 1, y: 0, scale: 1 }}
+   468→                          exit={{ opacity: 0, y: -4, scale: 0.95 }}
+   469→                          transition={{ duration: 0.15 }}
+   470→                          className="absolute right-0 top-full mt-1.5 w-52 rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white dark:bg-slate-900 shadow-xl shadow-violet-500/10 overflow-hidden z-50"
+   471→                        >
+   472→                          <div className="px-3 py-2 border-b border-violet-50 dark:border-violet-800/20">
+   473→                            <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+   474→                              Export as
+   475→                            </p>
+   476→                          </div>
+   477→                          {([
+   478→                            { format: 'html' as ExportFormat, icon: Code, label: 'HTML Document', desc: 'Styled, clickable links', from: 'from-violet-500', to: 'to-purple-500' },
+   479→                            { format: 'markdown' as ExportFormat, icon: FileType, label: 'Markdown', desc: 'Great for notes', from: 'from-slate-600', to: 'to-slate-700' },
+   480→                            { format: 'text' as ExportFormat, icon: FileText, label: 'Plain Text', desc: 'Universal format', from: 'from-amber-500', to: 'to-orange-500' },
+   481→                          ]).map((item) => (
+   482→                            <button
+   483→                              key={item.format}
+   484→                              onClick={() => handleExport(item.format)}
+   485→                              className="w-full flex items-center gap-3 px-3 py-2.5 text-sm text-foreground hover:bg-violet-50 dark:hover:bg-violet-900/20 transition-colors text-left"
+   486→                            >
+   487→                              <div className={`w-8 h-8 rounded-lg bg-gradient-to-br ${item.from} ${item.to} flex items-center justify-center flex-shrink-0`}>
+   488→                                <item.icon className="w-4 h-4 text-white" />
+   489→                              </div>
+   490→                              <div>
+   491→                                <p className="text-sm font-medium">{item.label}</p>
+   492→                                <p className="text-[10px] text-muted-foreground">{item.desc}</p>
+   493→                              </div>
+   494→                            </button>
+   495→                          ))}
+   496→                        </motion.div>
+   497→                      )}
+   498→                    </AnimatePresence>
+   499→                  </div>
+   500→                </div>
+   501→              </div>
+   502→
+   503→              {/* Add annotation (edit permission only) */}
+   504→              {canEdit && (
+   505→                <div className="rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white/80 dark:bg-slate-950/40 backdrop-blur-sm p-4">
+   506→                  <div className="flex flex-wrap items-center gap-2 mb-3">
+   507→                    <PlusCircle className="w-4 h-4 text-violet-500" />
+   508→                    <span className="text-sm font-medium text-foreground">Add Annotation</span>
+   509→                    <TimeRangeInput
+   510→                      startTime={newStart}
+   511→                      endTime={newEnd}
+   512→                      onStartChange={setNewStart}
+   513→                      onEndChange={setNewEnd}
+   514→                      currentLabel={formatTimestamp(currentTime)}
+   515→                    />
+   516→                  </div>
+   517→                  <div className="flex gap-2">
+   518→                    <textarea
+   519→                      value={newAnnotation}
+   520→                      onChange={(e) => setNewAnnotation(e.target.value)}
+   521→                      onKeyDown={handleKeyDown}
+   522→                      placeholder="Type your annotation here... (Cmd+Enter to save)"
+   523→                      rows={2}
+   524→                      className="flex-1 px-3 py-2.5 text-sm rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white dark:bg-slate-950/50 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent resize-none transition-all"
+   525→                    />
+   526→                    <button
+   527→                      onClick={handleAddAnnotation}
+   528→                      disabled={saving || !newAnnotation.trim()}
+   529→                      className="p-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-lg shadow-violet-500/25 hover:shadow-violet-500/40 transition-all disabled:opacity-50 disabled:cursor-not-allowed active:scale-95"
+   530→                    >
+   531→                      {saving ? (
+   532→                        <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+   533→                      ) : (
+   534→                        <Send className="w-4 h-4" />
+   535→                      )}
+   536→                    </button>
+   537→                  </div>
+   538→                </div>
+   539→              )}
+   540→            </div>
+   541→
+   542→            {/* Annotations column */}
+   543→            <div className="lg:col-span-2">
+   544→              <div className="sticky top-20">
+   545→                <div className="flex items-center gap-2 mb-3">
+   546→                  <GripVertical className="w-4 h-4 text-violet-400" />
+   547→                  <h3 className="text-sm font-semibold text-foreground">Annotations</h3>
+   548→                  <span className="text-xs text-muted-foreground">({filteredAnnotations.length})</span>
+   549→                </div>
+   550→
+   551→                <div className="mb-4"></div>
+   552→
+   553→                <div className="space-y-3 max-h-[calc(100vh-14rem)] overflow-y-auto pr-1 scrollbar-thin">
+   554→                  {filteredAnnotations.length === 0 ? (
+   555→                    <motion.div
+   556→                      initial={{ opacity: 0 }}
+   557→                      animate={{ opacity: 1 }}
+   558→                      className="text-center py-12"
+   559→                    >
+   560→                      <MessageSquare className="w-8 h-8 text-violet-300 mx-auto mb-3" />
+   561→                      <p className="text-sm text-muted-foreground">
+   562→                        No annotations yet
+   563→                      </p>
+   564→                    </motion.div>
+   565→                  ) : (
+   566→                    <AnimatePresence>
+   567→                      {filteredAnnotations.map((annotation) => (
+   568→                        <div key={annotation.id} className={cn(
+   569→                          'relative',
+   570→                          activeSegment?.annotationId === annotation.id && 'ring-2 ring-violet-500 rounded-xl'
+   571→                        )}>
+   572→                          <AnnotationItem
+   573→                            id={annotation.id}
+   574→                            content={annotation.content}
+   575→                            category={annotation.category}
+   576→                            timestamp={annotation.timestamp}
+   577→                            endTime={annotation.endTime}
+   578→                            commentCount={annotation._count?.comments}
+   579→                            videoId={video.id}
+   580→                            onTimestampClick={() => handleSegmentPlay(annotation)}
+   581→                            onSave={canEdit ? handleSaveAnnotation : undefined}
+   582→                            onTimeChange={canEdit ? handleTimeChange : undefined}
+   583→                            onDelete={canEdit ? handleDeleteAnnotation : undefined}
+   584→                            readOnly={!canEdit}
+   585→                            currentTime={currentTime}
+   586→                            contextMenuState={contextMenu}
+   587→                            onContextMenu={handleContextMenu}
+   588→                            onContextMenuClose={closeContextMenu}
+   589→                          />
+   590→                          {/* Author badge for shared videos */}
+   591→                          {annotation.user && (
+   592→                            <div className="absolute top-2 right-2">
+   593→                              <span className="text-[9px] text-muted-foreground bg-white/80 dark:bg-slate-950/60 px-1.5 py-0.5 rounded-md">
+   594→                                {annotation.user.name}
+   595→                              </span>
+   596→                            </div>
+   597→                          )}
+   598→                        </div>
+   599→                      ))}
+   600→                    </AnimatePresence>
+   601→                  )}
+   602→                </div>
+   603→              </div>
+   604→            </div>
+   605→          </div>
+   606→        </div>
+   607→      </div>
+   608→    </div>
+   609→  )
+   610→}

@@ -63,6 +63,7 @@ export async function GET(
       youtubeId: video.youtubeId,
       title: video.title,
       thumbnailUrl: video.thumbnailUrl,
+      filePath: video.filePath,
       createdAt: video.createdAt,
       annotations: video.annotations.map((a) => ({
         id: a.id,

@@ -29,8 +29,45 @@ export async function POST(req: NextRequest) {
   }
 
   const body = await req.json()
-  const { youtubeUrl } = body
+  const { youtubeUrl, videoUrl } = body
 
+  // Direct video URL (non-YouTube) — store as filePath for NativeVideoPlayer
+  if (videoUrl) {
+    try {
+      new URL(videoUrl)
+    } catch {
+      return NextResponse.json({ error: 'Invalid video URL' }, { status: 400 })
+    }
+
+    // Deduplicate by filePath
+    const existing = await db.video.findFirst({
+      where: { userId, filePath: videoUrl },
+    })
+    if (existing) {
+      return NextResponse.json(existing, { status: 200 })
+    }
+
+    // Extract a title from the URL
+    const urlPath = new URL(videoUrl).pathname
+    const fileName = urlPath.split('/').pop() || 'Video'
+    const title = decodeURIComponent(fileName.replace(/\.[^.]+$/, ''))
+
+    const video = await db.video.create({
+      data: {
+        title,
+        filePath: videoUrl,
+        youtubeUrl: '',
+        youtubeId: '',
+        thumbnailUrl: '',
+        userId,
+      },
+      include: { _count: { select: { annotations: true } } },
+    })
+
+    return NextResponse.json(video, { status: 201 })
+  }
+
+  // YouTube URL path
   const youtubeId = extractYouTubeId(youtubeUrl)
   if (!youtubeId) {
     return NextResponse.json({ error: 'Invalid YouTube URL' }, { status: 400 })
