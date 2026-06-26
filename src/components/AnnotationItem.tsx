@@ -121,29 +121,14 @@ export function AnnotationItem({
     >
       <div className="flex items-start gap-3">
         <div className="flex-shrink-0 mt-0.5">
-          {editing ? (
-            <TimestampBadge
-              seconds={Math.round(timestamp)}
-              endTime={endTime ?? null}
-              editable={true}
-              currentTime={currentTime}
-              onTimeChange={(start, end) => {
-                setEditStart(toLabel(start))
-                setEditEnd(end != null ? toLabel(end) : '')
-                setTimeError('')
-              }}
-              forceEditing
-            />
-          ) : (
-            <TimestampBadge
-              seconds={timestamp}
-              endTime={endTime}
-              onClick={onTimestampClick}
-              editable={!readOnly}
-              currentTime={currentTime}
-              onTimeChange={(start, end) => onTimeChange?.(id, start, end)}
-            />
-          )}
+          <TimestampBadge
+            seconds={timestamp}
+            endTime={endTime}
+            onClick={onTimestampClick}
+            editable={!readOnly && !editing}
+            currentTime={currentTime}
+            onTimeChange={(start, end) => onTimeChange?.(id, start, end)}
+          />
         </div>
         <div className="flex-1 min-w-0">
           {editing ? (
@@ -179,6 +164,18 @@ export function AnnotationItem({
                   <X className="w-3 h-3" /> Cancel
                 </button>
               </div>
+              <TimestampBadge
+                seconds={Math.round(timestamp)}
+                endTime={endTime ?? null}
+                editable={true}
+                currentTime={currentTime}
+                onTimeChange={(start, end) => {
+                  setEditStart(toLabel(start))
+                  setEditEnd(end != null ? toLabel(end) : '')
+                  setTimeError('')
+                }}
+                forceEditing
+              />
             </div>
           ) : (
             <>
