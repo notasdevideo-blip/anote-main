@@ -50,6 +50,7 @@ export function AnnotationItem({
   const [editContent, setEditContent] = useState(content)
   const [editStart, setEditStart] = useState('')
   const [editEnd, setEditEnd] = useState('')
+  const [timeError, setTimeError] = useState('')
 
   // Sync local state when props change outside edit mode
   useEffect(() => {
@@ -57,6 +58,7 @@ export function AnnotationItem({
       setEditContent(content)
       setEditStart('')
       setEditEnd('')
+      setTimeError('')
     }
   }, [content, timestamp, endTime, editing])
 
@@ -77,8 +79,19 @@ export function AnnotationItem({
     const newEnd = newEndRaw ? parseTimeLabel(newEndRaw) : null
 
     // Validate: if end is set it must be after start
-    if (newEnd !== null && newEnd <= newStart) return
+    if (newEnd !== null && newEnd <= newStart) {
+      const sL = `${String(Math.floor(newStart / 60)).padStart(2, '0')}:${String(newStart % 60).padStart(2, '0')}`
+      const eL = `${String(Math.floor(newEnd / 60)).padStart(2, '0')}:${String(newEnd % 60).padStart(2, '0')}`
+      setTimeError(`Out (${eL}) must be after In (${sL})`)
+      return
+    }
 
+    if (parsedStart === null && editStart.trim() !== '') {
+      setTimeError('Invalid In time')
+      return
+    }
+
+    setTimeError('')
     onSave?.(id, { content: trimmed, timestamp: newStart, endTime: newEnd })
     setEditing(false)
   }
@@ -87,6 +100,7 @@ export function AnnotationItem({
     setEditContent(content)
     setEditStart('')
     setEditEnd('')
+    setTimeError('')
     setEditing(false)
   }
 
@@ -112,9 +126,11 @@ export function AnnotationItem({
               <TimeRangeInput
                 startTime={editStart}
                 endTime={editEnd}
-                onStartChange={setEditStart}
-                onEndChange={setEditEnd}
+                onStartChange={(v) => { setTimeError(''); setEditStart(v) }}
+                onEndChange={(v) => { setTimeError(''); setEditEnd(v) }}
                 currentLabel={toLabel(timestamp)}
+                currentTime={currentTime}
+                error={timeError}
               />
             </div>
           ) : (
