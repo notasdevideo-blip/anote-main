@@ -626,6 +626,7 @@ export function AnnotateView() {
                       onTimeChange={isReadOnly ? undefined : handleTimeChange}
                       onDelete={isReadOnly ? undefined : handleDeleteAnnotation}
                       readOnly={isReadOnly}
+                      currentTime={currentTime}
                     />
                   ))}
                 </AnimatePresence>

@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useRef, useCallback, useEffect } from 'react'
-import { Pencil, Check, X } from 'lucide-react'
+import { Pencil, Check, X, Clock, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 interface TimestampBadgeProps {
@@ -10,6 +10,8 @@ interface TimestampBadgeProps {
   onClick?: () => void
   editable?: boolean
   onTimeChange?: (start: number, end: number | null) => void
+  /** Current video playback time — used for "Set to now" buttons */
+  currentTime?: number
   className?: string
 }
 
@@ -49,18 +51,41 @@ function formatAsYouType(raw: string): string {
   return digits.slice(0, -2) + ':' + digits.slice(-2)
 }
 
-export function TimestampBadge({ seconds, endTime, onClick, editable, onTimeChange, className }: TimestampBadgeProps) {
+function formatDuration(secs: number): string {
+  const m = Math.floor(secs / 60)
+  const s = Math.round(secs % 60)
+  if (m === 0) return `${s}s`
+  if (s === 0) return `${m}m`
+  return `${m}m ${s}s`
+}
+
+export function TimestampBadge({ seconds, endTime, onClick, editable, onTimeChange, currentTime, className }: TimestampBadgeProps) {
   const [editing, setEditing] = useState(false)
   const [editStart, setEditStart] = useState('')
   const [editEnd, setEditEnd] = useState('')
   const [error, setError] = useState('')
+  const [visible, setVisible] = useState(false)
   const popoverRef = useRef<HTMLDivElement>(null)
   const startInputRef = useRef<HTMLInputElement>(null)
   const endInputRef = useRef<HTMLInputElement>(null)
 
   const hasEnd = endTime != null && endTime > seconds
 
+  // Animate in/out
+  useEffect(() => {
+    if (editing) {
+      requestAnimationFrame(() => setVisible(true))
+    } else {
+      setVisible(false)
+    }
+  }, [editing])
+
   // Close on click outside
+  const cancelEdit = useCallback(() => {
+    setError('')
+    setEditing(false)
+  }, [])
+
   useEffect(() => {
     if (!editing) return
     const handler = (e: MouseEvent) => {
@@ -68,13 +93,12 @@ export function TimestampBadge({ seconds, endTime, onClick, editable, onTimeChan
         cancelEdit()
       }
     }
-    // Delay so the opening click doesn't immediately close
     const timer = setTimeout(() => document.addEventListener('mousedown', handler), 0)
     return () => {
       clearTimeout(timer)
       document.removeEventListener('mousedown', handler)
     }
-  }, [editing])
+  }, [editing, cancelEdit])
 
   const openEdit = useCallback((e?: React.MouseEvent) => {
     e?.stopPropagation()
@@ -83,7 +107,6 @@ export function TimestampBadge({ seconds, endTime, onClick, editable, onTimeChan
     setEditEnd(endTime != null && endTime > seconds ? toLabel(endTime) : '')
     setError('')
     setEditing(true)
-    // Focus start input after render
     requestAnimationFrame(() => startInputRef.current?.select())
   }, [seconds, endTime])
 
@@ -109,9 +132,24 @@ export function TimestampBadge({ seconds, endTime, onClick, editable, onTimeChan
     setEditing(false)
   }, [editStart, editEnd, onTimeChange])
 
-  const cancelEdit = useCallback(() => {
+  const setToNow = useCallback((field: 'start' | 'end') => {
+    if (currentTime == null) return
+    const label = toLabel(Math.round(currentTime))
+    if (field === 'start') {
+      setEditStart(label)
+      setError('')
+      startInputRef.current?.select()
+    } else {
+      setEditEnd(label)
+      setError('')
+      endInputRef.current?.select()
+    }
+  }, [currentTime])
+
+  const clearEnd = useCallback(() => {
+    setEditEnd('')
     setError('')
-    setEditing(false)
+    endInputRef.current?.focus()
   }, [])
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -121,10 +159,15 @@ export function TimestampBadge({ seconds, endTime, onClick, editable, onTimeChan
     } else if (e.key === 'Escape') {
       e.preventDefault()
       cancelEdit()
-    } else if (e.key === 'Tab' && !e.shiftKey && document.activeElement === startInputRef.current) {
-      // Natural tab to end input — don't prevent
     }
   }
+
+  // Compute live duration
+  const parsedStart = fromLabel(editStart)
+  const parsedEnd = editEnd.trim() ? fromLabel(editEnd) : null
+  const liveDuration = parsedStart !== null && parsedEnd !== null && parsedEnd > parsedStart
+    ? parsedEnd - parsedStart
+    : null
 
   // ── Clock icon ──
   const clockIcon = (
@@ -146,9 +189,14 @@ export function TimestampBadge({ seconds, endTime, onClick, editable, onTimeChan
       'text-violet-700 dark:text-violet-300 placeholder:text-violet-300 dark:placeholder:text-violet-600 ' +
       'focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent tabular-nums'
 
+    const nowBtnCls =
+      'inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-medium rounded-md ' +
+      'text-violet-500 dark:text-violet-400 hover:text-violet-700 dark:hover:text-violet-200 ' +
+      'hover:bg-violet-100 dark:hover:bg-violet-800/60 transition-colors'
+
     return (
       <div className="relative inline-flex" ref={popoverRef}>
-        {/* Anchor: the badge itself (dimmed) */}
+        {/* Anchor: dimmed badge */}
         <div
           className={cn(
             'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-mono font-semibold',
@@ -166,71 +214,101 @@ export function TimestampBadge({ seconds, endTime, onClick, editable, onTimeChan
           )}
         </div>
 
-        {/* Popover box */}
+        {/* Popover */}
         <div
-          className="absolute z-50 top-full left-0 mt-2 w-auto"
+          className={cn(
+            'absolute z-50 top-full left-1/2 -translate-x-1/2 mt-2.5',
+            'transition-all duration-150 ease-out origin-top',
+            visible ? 'opacity-100 scale-100' : 'opacity-0 scale-95 pointer-events-none',
+          )}
           onClick={(e) => e.stopPropagation()}
           onDoubleClick={(e) => e.stopPropagation()}
         >
           <div
             className={cn(
-              'flex flex-col gap-3 p-4 rounded-xl border shadow-xl shadow-violet-500/10',
+              'flex flex-col gap-3 p-3.5 rounded-xl border shadow-xl shadow-violet-500/10 min-w-[200px]',
               'bg-white dark:bg-slate-900',
-              'border-violet-200 dark:border-violet-700/50'
+              'border-violet-200/80 dark:border-violet-700/50',
             )}
           >
-            {/* Title */}
-            <div className="text-xs font-medium text-foreground/70 uppercase tracking-wider">
-              Edit Time Range
+            {/* In */}
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center justify-between">
+                <label className="text-[10px] text-muted-foreground uppercase tracking-wider font-semibold">In point</label>
+                {currentTime != null && (
+                  <button type="button" onClick={() => setToNow('start')} className={nowBtnCls}>
+                    <Clock className="w-2.5 h-2.5" /> Now
+                  </button>
+                )}
+              </div>
+              <input
+                ref={startInputRef}
+                type="text"
+                value={editStart}
+                onChange={(e) => { setError(''); setEditStart(formatAsYouType(e.target.value)) }}
+                onKeyDown={handleKeyDown}
+                autoFocus
+                maxLength={5}
+                placeholder="00:00"
+                className={inputCls}
+              />
             </div>
 
-            {/* Start / End inputs */}
-            <div className="flex items-center gap-3">
-              <div className="flex flex-col items-center gap-1">
-                <label className="text-[10px] text-muted-foreground uppercase tracking-wider font-medium">In</label>
-                <input
-                  ref={startInputRef}
-                  type="text"
-                  value={editStart}
-                  onChange={(e) => { setError(''); setEditStart(formatAsYouType(e.target.value)) }}
-                  onKeyDown={handleKeyDown}
-                  autoFocus
-                  maxLength={5}
-                  placeholder="00:00"
-                  className={inputCls}
-                />
-              </div>
-
-              <span className="text-violet-300 dark:text-violet-600 text-sm select-none mt-4">&rarr;</span>
-
-              <div className="flex flex-col items-center gap-1">
-                <label className="text-[10px] text-muted-foreground uppercase tracking-wider font-medium">Out</label>
-                <input
-                  ref={endInputRef}
-                  type="text"
-                  value={editEnd}
-                  onChange={(e) => { setError(''); setEditEnd(formatAsYouType(e.target.value)) }}
-                  onKeyDown={handleKeyDown}
-                  maxLength={5}
-                  placeholder="--:--"
-                  className={inputCls}
-                />
-              </div>
+            {/* Separator with duration */}
+            <div className="flex items-center gap-2">
+              <div className="flex-1 h-px bg-violet-100 dark:bg-violet-800/50" />
+              {liveDuration != null ? (
+                <span className="text-[10px] font-medium text-violet-500 dark:text-violet-400 tabular-nums whitespace-nowrap">
+                  {formatDuration(liveDuration)}
+                </span>
+              ) : (
+                <span className="text-violet-200 dark:text-violet-700/50 text-xs">&rarr;</span>
+              )}
+              <div className="flex-1 h-px bg-violet-100 dark:bg-violet-800/50" />
             </div>
 
-            {/* Error message */}
+            {/* Out */}
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center justify-between">
+                <label className="text-[10px] text-muted-foreground uppercase tracking-wider font-semibold">Out point</label>
+                <div className="flex items-center gap-1">
+                  {editEnd.trim() && (
+                    <button type="button" onClick={clearEnd} className={nowBtnCls} title="Clear end time">
+                      <Trash2 className="w-2.5 h-2.5" />
+                    </button>
+                  )}
+                  {currentTime != null && (
+                    <button type="button" onClick={() => setToNow('end')} className={nowBtnCls}>
+                      <Clock className="w-2.5 h-2.5" /> Now
+                    </button>
+                  )}
+                </div>
+              </div>
+              <input
+                ref={endInputRef}
+                type="text"
+                value={editEnd}
+                onChange={(e) => { setError(''); setEditEnd(formatAsYouType(e.target.value)) }}
+                onKeyDown={handleKeyDown}
+                maxLength={5}
+                placeholder="--:--"
+                className={inputCls}
+              />
+            </div>
+
+            {/* Error */}
             {error && (
-              <div className="text-[11px] text-red-500 font-medium">{error}</div>
+              <div className="text-[11px] text-red-500 font-medium px-1">{error}</div>
             )}
 
-            {/* Save / Cancel */}
-            <div className="flex items-center justify-end gap-2">
+            {/* Actions */}
+            <div className="flex items-center justify-end gap-1.5 pt-0.5">
               <button
                 type="button"
                 onClick={cancelEdit}
                 className={cn(
-                  'inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg',
-                  'text-muted-foreground hover:text-foreground hover:bg-muted transition-colors'
+                  'inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg',
+                  'text-muted-foreground hover:text-foreground hover:bg-muted transition-colors',
                 )}
               >
                 <X className="w-3 h-3" /> Cancel
@@ -239,9 +317,9 @@ export function TimestampBadge({ seconds, endTime, onClick, editable, onTimeChan
                 type="button"
                 onClick={handleSave}
                 className={cn(
-                  'inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg',
-                  'bg-violet-600 text-white hover:bg-violet-700 transition-colors',
-                  'shadow-sm shadow-violet-600/20'
+                  'inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg',
+                  'bg-violet-600 text-white hover:bg-violet-700 active:bg-violet-800 transition-colors',
+                  'shadow-sm shadow-violet-600/25',
                 )}
               >
                 <Check className="w-3 h-3" /> Save
@@ -263,12 +341,7 @@ export function TimestampBadge({ seconds, endTime, onClick, editable, onTimeChan
 
   const seekWrapper = (children: React.ReactNode) =>
     onClick ? (
-      <div
-        onClick={onClick}
-        onDoubleClick={(e) => e.preventDefault()}
-        title="Click to seek"
-        className={badgeCls}
-      >
+      <div onClick={onClick} onDoubleClick={(e) => e.preventDefault()} title="Click to seek" className={badgeCls}>
         {children}
       </div>
     ) : (
@@ -302,7 +375,7 @@ export function TimestampBadge({ seconds, endTime, onClick, editable, onTimeChan
             'p-0.5 rounded transition-all duration-150',
             'text-violet-300 dark:text-violet-600 hover:text-violet-600 dark:hover:text-violet-300',
             'hover:bg-violet-100 dark:hover:bg-violet-900/40',
-            'opacity-0 group-hover/badge:opacity-100'
+            'opacity-0 group-hover/badge:opacity-100',
           )}
           title="Edit time range"
         >

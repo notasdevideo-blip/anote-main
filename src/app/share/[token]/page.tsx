@@ -571,6 +571,7 @@ export default function SharedVideoPage() {
                             onTimeChange={canEdit ? handleTimeChange : undefined}
                             onDelete={canEdit ? handleDeleteAnnotation : undefined}
                             readOnly={!canEdit}
+                            currentTime={currentTime}
                           />
                           {/* Author badge for shared videos */}
                           {annotation.user && (

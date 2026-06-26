@@ -21,6 +21,7 @@ interface AnnotationItemProps {
   onTimeChange?: (id: string, start: number, end: number | null) => void
   onDelete?: (id: string) => void
   readOnly?: boolean
+  currentTime?: number
   className?: string
 }
 
@@ -42,6 +43,7 @@ export function AnnotationItem({
   onTimeChange,
   onDelete,
   readOnly = false,
+  currentTime,
   className,
 }: AnnotationItemProps) {
   const [editing, setEditing] = useState(false)
@@ -121,6 +123,7 @@ export function AnnotationItem({
               endTime={endTime}
               onClick={onTimestampClick}
               editable={!readOnly}
+              currentTime={currentTime}
               onTimeChange={(start, end) => onTimeChange?.(id, start, end)}
             />
           )}
