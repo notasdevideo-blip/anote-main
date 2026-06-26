@@ -1,7 +1,7 @@
 'use client'
 
-import { useState, useRef, useCallback } from 'react'
-import { Pencil, Check, X, Plus } from 'lucide-react'
+import { useState, useRef, useCallback, useEffect } from 'react'
+import { Pencil, Check, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 interface TimestampBadgeProps {
@@ -50,135 +50,81 @@ function formatAsYouType(raw: string): string {
 }
 
 export function TimestampBadge({ seconds, endTime, onClick, editable, onTimeChange, className }: TimestampBadgeProps) {
-  const [editingField, setEditingField] = useState<'start' | 'end' | null>(null)
+  const [editing, setEditing] = useState(false)
   const [editStart, setEditStart] = useState('')
   const [editEnd, setEditEnd] = useState('')
-  const startRef = useRef<HTMLInputElement>(null)
-  const endRef = useRef<HTMLInputElement>(null)
+  const [error, setError] = useState('')
+  const popoverRef = useRef<HTMLDivElement>(null)
+  const startInputRef = useRef<HTMLInputElement>(null)
+  const endInputRef = useRef<HTMLInputElement>(null)
 
   const hasEnd = endTime != null && endTime > seconds
 
-  // ── Refs for latest values (avoid stale closures in commit) ──
-  const editStartRef = useRef(editStart)
-  const editEndRef = useRef(editEnd)
-  editStartRef.current = editStart
-  editEndRef.current = editEnd
+  // Close on click outside
+  useEffect(() => {
+    if (!editing) return
+    const handler = (e: MouseEvent) => {
+      if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
+        cancelEdit()
+      }
+    }
+    // Delay so the opening click doesn't immediately close
+    const timer = setTimeout(() => document.addEventListener('mousedown', handler), 0)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('mousedown', handler)
+    }
+  }, [editing])
 
-  // Snapshot original values when entering edit so commits use the right "other" value
-  const originalStartRef = useRef(seconds)
-  const originalEndRef = useRef(endTime)
-
-  const enterEditStart = useCallback((e?: React.MouseEvent) => {
+  const openEdit = useCallback((e?: React.MouseEvent) => {
     e?.stopPropagation()
     e?.preventDefault()
-    originalStartRef.current = seconds
-    originalEndRef.current = endTime
     setEditStart(toLabel(seconds))
-    setEditingField('start')
-  }, [seconds, endTime])
-
-  const enterEditEnd = useCallback((e?: React.MouseEvent) => {
-    e?.stopPropagation()
-    e?.preventDefault()
-    originalStartRef.current = seconds
-    originalEndRef.current = endTime
     setEditEnd(endTime != null && endTime > seconds ? toLabel(endTime) : '')
-    setEditingField('end')
+    setError('')
+    setEditing(true)
+    // Focus start input after render
+    requestAnimationFrame(() => startInputRef.current?.select())
   }, [seconds, endTime])
 
-  const commitStartEdit = useCallback(() => {
-    const newStart = fromLabel(editStartRef.current)
+  const handleSave = useCallback(() => {
+    const newStart = fromLabel(editStart)
     if (newStart === null || newStart < 0) {
-      setEditingField(null)
+      setError('Invalid start time')
+      startInputRef.current?.focus()
       return
     }
-    const currentEnd = originalEndRef.current
-    if (currentEnd != null && newStart >= currentEnd) {
-      setEditingField(null)
-      return
-    }
-    // Save start, then flow into end-time editing
-    onTimeChange?.(newStart, currentEnd)
-    // Update the ref so commitEndEdit uses the NEW start value
-    originalStartRef.current = newStart
-    if (editable) {
-      // Transition to end-time editing
-      setEditEnd(currentEnd != null && currentEnd > newStart ? toLabel(currentEnd) : '')
-      setEditingField('end')
-    } else {
-      setEditingField(null)
-    }
-  }, [onTimeChange, editable])
 
-  const commitEndEdit = useCallback(() => {
-    const endVal = editEndRef.current.trim()
-    const newEnd = endVal ? fromLabel(endVal) : null
+    const endRaw = editEnd.trim()
+    const newEnd = endRaw ? fromLabel(endRaw) : null
 
-    if (newEnd !== null && newEnd <= originalStartRef.current) {
-      setEditingField(null)
+    if (newEnd !== null && newEnd <= newStart) {
+      setError('End must be after start')
+      endInputRef.current?.focus()
       return
     }
-    onTimeChange?.(originalStartRef.current, newEnd)
-    setEditingField(null)
-  }, [onTimeChange])
+
+    setError('')
+    onTimeChange?.(newStart, newEnd)
+    setEditing(false)
+  }, [editStart, editEnd, onTimeChange])
 
   const cancelEdit = useCallback(() => {
-    setEditingField(null)
+    setError('')
+    setEditing(false)
   }, [])
 
-  // ── Key handlers ──
-  const handleStartKeyDown = (e: React.KeyboardEvent) => {
+  const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter') {
       e.preventDefault()
-      commitStartEdit()
+      handleSave()
     } else if (e.key === 'Escape') {
       e.preventDefault()
       cancelEdit()
+    } else if (e.key === 'Tab' && !e.shiftKey && document.activeElement === startInputRef.current) {
+      // Natural tab to end input — don't prevent
     }
   }
-
-  const handleEndKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter') {
-      e.preventDefault()
-      commitEndEdit()
-    } else if (e.key === 'Escape') {
-      e.preventDefault()
-      cancelEdit()
-    }
-  }
-
-  // ── Blur handlers ──
-  const handleStartBlur = () => {
-    commitStartEdit()
-  }
-
-  const handleEndBlur = () => {
-    commitEndEdit()
-  }
-
-  // ── Shared styles ──
-  const inputCls = cn(
-    'w-[4.5rem] px-1.5 py-0.5 text-xs font-mono font-semibold text-center rounded',
-    'bg-white dark:bg-slate-900 border border-violet-300 dark:border-violet-600',
-    'text-violet-700 dark:text-violet-300',
-    'focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent',
-    'tabular-nums'
-  )
-
-  const smallBtnCls = (variant: 'save' | 'cancel') =>
-    cn(
-      'p-0.5 rounded transition-colors duration-150',
-      variant === 'save'
-        ? 'text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/40'
-        : 'text-muted-foreground hover:bg-muted'
-    )
-
-  const pencilBtnCls = cn(
-    'p-0.5 rounded transition-all duration-150',
-    'text-violet-300 dark:text-violet-600 hover:text-violet-600 dark:hover:text-violet-300',
-    'hover:bg-violet-100 dark:hover:bg-violet-900/40',
-    'opacity-0 group-hover/badge:opacity-100'
-  )
 
   // ── Clock icon ──
   const clockIcon = (
@@ -188,128 +134,126 @@ export function TimestampBadge({ seconds, endTime, onClick, editable, onTimeChan
     </svg>
   )
 
-  // ── Edit input cells (with ✓/✗) ──
-  const renderEditingStart = () => (
-    <span
-      className="inline-flex items-center gap-0.5"
-      onClick={(e) => e.stopPropagation()}
-      onDoubleClick={(e) => e.stopPropagation()}
-    >
-      <input
-        ref={startRef}
-        type="text"
-        value={editStart}
-        onChange={(e) => setEditStart(formatAsYouType(e.target.value))}
-        onBlur={handleStartBlur}
-        onKeyDown={handleStartKeyDown}
-        autoFocus
-        maxLength={5}
-        placeholder="00:00"
-        className={inputCls}
-      />
-      <button
-        type="button"
-        onClick={(e) => { e.stopPropagation(); commitStartEdit() }}
-        className={smallBtnCls('save')}
-        onMouseDown={(e) => e.preventDefault()}
-        title="Save start time"
-      >
-        <Check className="w-3 h-3" />
-      </button>
-      <button
-        type="button"
-        onClick={(e) => { e.stopPropagation(); cancelEdit() }}
-        className={smallBtnCls('cancel')}
-        onMouseDown={(e) => e.preventDefault()}
-        title="Cancel"
-      >
-        <X className="w-3 h-3" />
-      </button>
-    </span>
-  )
-
-  const renderEditingEnd = () => (
-    <span
-      className="inline-flex items-center gap-0.5"
-      onClick={(e) => e.stopPropagation()}
-      onDoubleClick={(e) => e.stopPropagation()}
-    >
-      <input
-        ref={endRef}
-        type="text"
-        value={editEnd}
-        onChange={(e) => setEditEnd(formatAsYouType(e.target.value))}
-        onBlur={handleEndBlur}
-        onKeyDown={handleEndKeyDown}
-        autoFocus
-        maxLength={5}
-        placeholder="--:--"
-        className={inputCls}
-      />
-      <button
-        type="button"
-        onClick={(e) => { e.stopPropagation(); commitEndEdit() }}
-        className={smallBtnCls('save')}
-        onMouseDown={(e) => e.preventDefault()}
-        title="Save end time"
-      >
-        <Check className="w-3 h-3" />
-      </button>
-      <button
-        type="button"
-        onClick={(e) => { e.stopPropagation(); cancelEdit() }}
-        className={smallBtnCls('cancel')}
-        onMouseDown={(e) => e.preventDefault()}
-        title="Cancel"
-      >
-        <X className="w-3 h-3" />
-      </button>
-    </span>
-  )
-
-  // ── Derived labels ──
+  // ── Labels ──
   const startLabel = toLabel(seconds)
   const endLabel = hasEnd ? toLabel(endTime!) : null
 
-  const isEditing = editingField !== null
+  // ── Edit popover ──
+  if (editing) {
+    const inputCls =
+      'w-[5rem] px-2 py-1.5 text-xs font-mono font-semibold text-center rounded-lg border ' +
+      'border-violet-200 dark:border-violet-700 bg-white dark:bg-slate-950 ' +
+      'text-violet-700 dark:text-violet-300 placeholder:text-violet-300 dark:placeholder:text-violet-600 ' +
+      'focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent tabular-nums'
 
-  // ── Editing mode ──
-  if (isEditing) {
     return (
-      <div
-        className={cn(
-          'inline-flex items-center gap-1 px-2 py-1 rounded-md',
-          'bg-violet-200/80 dark:bg-violet-800/40 ring-1 ring-violet-400 dark:ring-violet-500',
-          className
-        )}
-        onClick={(e) => e.stopPropagation()}
-        onDoubleClick={(e) => e.stopPropagation()}
-      >
-        {clockIcon}
-        {editingField === 'start' ? (
-          <>
-            {renderEditingStart()}
-            {endLabel && (
-              <>
-                <span className="text-violet-400 dark:text-violet-500 text-xs select-none">&rarr;</span>
-                <span className="text-xs font-mono font-semibold text-violet-400 dark:text-violet-500">{endLabel}</span>
-              </>
+      <div className="relative inline-flex" ref={popoverRef}>
+        {/* Anchor: the badge itself (dimmed) */}
+        <div
+          className={cn(
+            'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-mono font-semibold',
+            'bg-violet-100/50 text-violet-400 dark:bg-violet-900/20 dark:text-violet-500',
+            className
+          )}
+        >
+          {clockIcon}
+          <span className="whitespace-nowrap">{startLabel}</span>
+          {hasEnd && (
+            <>
+              <span className="text-violet-300 dark:text-violet-600 mx-0.5">&rarr;</span>
+              <span className="whitespace-nowrap">{endLabel}</span>
+            </>
+          )}
+        </div>
+
+        {/* Popover box */}
+        <div
+          className="absolute z-50 top-full left-0 mt-2 w-auto"
+          onClick={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+        >
+          <div
+            className={cn(
+              'flex flex-col gap-3 p-4 rounded-xl border shadow-xl shadow-violet-500/10',
+              'bg-white dark:bg-slate-900',
+              'border-violet-200 dark:border-violet-700/50'
             )}
-          </>
-        ) : (
-          <>
-            <span className="text-xs font-mono font-semibold text-violet-400 dark:text-violet-500">{startLabel}</span>
-            <span className="text-violet-400 dark:text-violet-500 text-xs select-none">&rarr;</span>
-            {renderEditingEnd()}
-          </>
-        )}
+          >
+            {/* Title */}
+            <div className="text-xs font-medium text-foreground/70 uppercase tracking-wider">
+              Edit Time Range
+            </div>
+
+            {/* Start / End inputs */}
+            <div className="flex items-center gap-3">
+              <div className="flex flex-col items-center gap-1">
+                <label className="text-[10px] text-muted-foreground uppercase tracking-wider font-medium">In</label>
+                <input
+                  ref={startInputRef}
+                  type="text"
+                  value={editStart}
+                  onChange={(e) => { setError(''); setEditStart(formatAsYouType(e.target.value)) }}
+                  onKeyDown={handleKeyDown}
+                  autoFocus
+                  maxLength={5}
+                  placeholder="00:00"
+                  className={inputCls}
+                />
+              </div>
+
+              <span className="text-violet-300 dark:text-violet-600 text-sm select-none mt-4">&rarr;</span>
+
+              <div className="flex flex-col items-center gap-1">
+                <label className="text-[10px] text-muted-foreground uppercase tracking-wider font-medium">Out</label>
+                <input
+                  ref={endInputRef}
+                  type="text"
+                  value={editEnd}
+                  onChange={(e) => { setError(''); setEditEnd(formatAsYouType(e.target.value)) }}
+                  onKeyDown={handleKeyDown}
+                  maxLength={5}
+                  placeholder="--:--"
+                  className={inputCls}
+                />
+              </div>
+            </div>
+
+            {/* Error message */}
+            {error && (
+              <div className="text-[11px] text-red-500 font-medium">{error}</div>
+            )}
+
+            {/* Save / Cancel */}
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={cancelEdit}
+                className={cn(
+                  'inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg',
+                  'text-muted-foreground hover:text-foreground hover:bg-muted transition-colors'
+                )}
+              >
+                <X className="w-3 h-3" /> Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSave}
+                className={cn(
+                  'inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg',
+                  'bg-violet-600 text-white hover:bg-violet-700 transition-colors',
+                  'shadow-sm shadow-violet-600/20'
+                )}
+              >
+                <Check className="w-3 h-3" /> Save
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
     )
   }
 
   // ── Display mode ──
-  // Use a <div> (not <button>) as the outer container so the inner
-  // pencil buttons are never nested inside another <button>.
   const badgeCls = cn(
     'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-mono font-semibold transition-all duration-200',
     'bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300',
@@ -317,7 +261,6 @@ export function TimestampBadge({ seconds, endTime, onClick, editable, onTimeChan
     className
   )
 
-  // Clickable wrapper for seeking (the whole badge except pencil buttons)
   const seekWrapper = (children: React.ReactNode) =>
     onClick ? (
       <div
@@ -337,49 +280,34 @@ export function TimestampBadge({ seconds, endTime, onClick, editable, onTimeChan
       {seekWrapper(
         <>
           {clockIcon}
-          {/* Start time */}
-          <span className="inline-flex items-center gap-0.5 group/start">
-            <span className="whitespace-nowrap">{startLabel}</span>
-          </span>
-
-          {/* Arrow + End time — always visible when editable so user can add end time */}
+          <span className="whitespace-nowrap">{startLabel}</span>
           {(hasEnd || editable) && (
             <>
               <span className="text-violet-400 dark:text-violet-500 mx-0.5">&rarr;</span>
               {hasEnd ? (
-                <span className="inline-flex items-center gap-0.5 group/end">
-                  <span className="whitespace-nowrap">{endLabel}</span>
-                </span>
-              ) : (
+                <span className="whitespace-nowrap">{endLabel}</span>
+              ) : editable ? (
                 <span className="whitespace-nowrap text-violet-300 dark:text-violet-600 text-[10px]">--:--</span>
-              )}
+              ) : null}
             </>
           )}
         </>
       )}
 
-      {/* Edit buttons sit OUTSIDE the seek wrapper — no nested <button> */}
       {editable && (
-        <span className="inline-flex items-center gap-0.5">
-          <button
-            type="button"
-            onClick={enterEditStart}
-            className={cn(pencilBtnCls, 'group-hover/start:opacity-100')}
-            title="Edit start time"
-          >
-            <Pencil className="w-2.5 h-2.5" />
-          </button>
-          {(hasEnd || true) && (
-            <button
-              type="button"
-              onClick={enterEditEnd}
-              className={cn(pencilBtnCls, 'group-hover/end:opacity-100')}
-              title={hasEnd ? 'Edit end time' : 'Add end time'}
-            >
-              {hasEnd ? <Pencil className="w-2.5 h-2.5" /> : <Plus className="w-2.5 h-2.5" />}
-            </button>
+        <button
+          type="button"
+          onClick={openEdit}
+          className={cn(
+            'p-0.5 rounded transition-all duration-150',
+            'text-violet-300 dark:text-violet-600 hover:text-violet-600 dark:hover:text-violet-300',
+            'hover:bg-violet-100 dark:hover:bg-violet-900/40',
+            'opacity-0 group-hover/badge:opacity-100'
           )}
-        </span>
+          title="Edit time range"
+        >
+          <Pencil className="w-2.5 h-2.5" />
+        </button>
       )}
     </div>
   )
