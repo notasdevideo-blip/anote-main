@@ -45,6 +45,7 @@ export interface VideoWithCounts {
 export interface Annotation {
   id: string
   content: string
+  category?: string
   timestamp: number
   endTime?: number | null
   videoId: string

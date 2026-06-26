@@ -26,6 +26,7 @@ import { exportAnnotations, type ExportFormat } from '@/lib/export'
 import { YouTubePlayer } from '@/components/YouTubePlayer'
 import { AnnotationTimeline } from '@/components/AnnotationTimeline'
 import { AnnotationItem } from '@/components/AnnotationItem'
+import { CategoryPicker } from '@/components/CategoryPicker'
 import { useAnnotationContextMenu } from '@/components/AnnotationContextMenu'
 import { ShareDialog } from '@/components/ShareDialog'
 import { PlaylistBar } from '@/components/PlaylistBar'
@@ -62,6 +63,7 @@ export function AnnotateView() {
   const [url, setUrl] = useState('')
   const [loading, setLoading] = useState(false)
   const [newAnnotation, setNewAnnotation] = useState('')
+  const [newCategory, setNewCategory] = useState<string | null>(null)
   const [documentMode, setDocumentMode] = useState(false)
   const [saving, setSaving] = useState(false)
   const [videoLoading, setVideoLoading] = useState(false)
@@ -187,11 +189,12 @@ export function AnnotateView() {
       setSaving(true)
       const annotation = await apiFetch(`/api/videos/${currentVideo.id}/annotations`, {
         method: 'POST',
-        body: JSON.stringify({ content: newAnnotation.trim(), timestamp: startSec, ...(endSec != null && { endTime: endSec }) }),
+        body: JSON.stringify({ content: newAnnotation.trim(), timestamp: startSec, ...(endSec != null && { endTime: endSec }), ...(newCategory && { category: newCategory }) }),
       })
 
       setCurrentAnnotations([...currentAnnotations, annotation])
       setNewAnnotation('')
+      setNewCategory(null)
       setNewStart('')
       setNewEnd('')
     } catch (err) {
@@ -201,7 +204,7 @@ export function AnnotateView() {
     }
   }
 
-  const handleSaveAnnotation = async (id: string, data: { content: string; timestamp: number; endTime: number | null }) => {
+  const handleSaveAnnotation = async (id: string, data: { content: string; timestamp: number; endTime: number | null; category?: string | null }) => {
     try {
       const updated = await apiFetch(`/api/annotations/${id}`, {
         method: 'PUT',
@@ -647,6 +650,11 @@ export function AnnotateView() {
             <div className="flex items-center gap-2 mb-3">
               <PlusCircle className="w-4 h-4 text-violet-500" />
               <span className="text-sm font-medium text-foreground">Add Annotation</span>
+              <div className="ml-auto">
+                <CategoryPicker value={newCategory} onChange={setNewCategory} />
+              </div>
+            </div>
+            <div className="mb-3">
               <TimeRangeInput
                 startTime={newStart}
                 endTime={newEnd}
@@ -773,6 +781,7 @@ export function AnnotateView() {
                       key={annotation.id}
                       id={annotation.id}
                       content={annotation.content}
+                      category={annotation.category}
                       timestamp={annotation.timestamp}
                       endTime={annotation.endTime}
                       commentCount={annotation._count?.comments}

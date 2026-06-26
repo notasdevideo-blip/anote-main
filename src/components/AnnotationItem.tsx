@@ -20,18 +20,21 @@ import { parseTimeLabel } from './TimeRangeInput'
 import { CommentThread } from './CommentThread'
 import { AddToPlaylistPopover } from './AddToPlaylistPopover'
 import { apiFetch } from '@/lib/api'
+import { getCategoryDef } from '@/lib/categories'
+import { CategoryPicker } from './CategoryPicker'
 import { cn } from '@/lib/utils'
 
 interface AnnotationItemProps {
   id: string
   content: string
+  category?: string | null
   timestamp: number
   endTime?: number | null
   commentCount?: number
   videoId?: string
   onTimestampClick?: () => void
-  /** Combined save: content + times in a single API call */
-  onSave?: (id: string, data: { content: string; timestamp: number; endTime: number | null }) => void
+  /** Combined save: content + times + category in a single API call */
+  onSave?: (id: string, data: { content: string; timestamp: number; endTime: number | null; category?: string | null }) => void
   /** Quick inline time edit from the TimestampBadge (separate from full edit) */
   onTimeChange?: (id: string, start: number, end: number | null) => void
   onDelete?: (id: string) => void
@@ -55,6 +58,7 @@ function toLabel(secs: number): string {
 export function AnnotationItem({
   id,
   content,
+  category,
   timestamp,
   endTime,
   commentCount,
@@ -73,6 +77,7 @@ export function AnnotationItem({
 }: AnnotationItemProps) {
   const [editing, setEditing] = useState(false)
   const [editContent, setEditContent] = useState(content)
+  const [editCategory, setEditCategory] = useState<string | null>(category || null)
   const [editStart, setEditStart] = useState('')
   const [editEnd, setEditEnd] = useState('')
   const [timeError, setTimeError] = useState('')
@@ -86,14 +91,16 @@ export function AnnotationItem({
   useEffect(() => {
     if (!editing) {
       setEditContent(content)
+      setEditCategory(category || null)
       setEditStart('')
       setEditEnd('')
       setTimeError('')
     }
-  }, [content, timestamp, endTime, editing])
+  }, [content, category, timestamp, endTime, editing])
 
   const startEditing = () => {
     setEditContent(content)
+    setEditCategory(category || null)
     setEditStart(toLabel(timestamp))
     setEditEnd(endTime != null && endTime > timestamp ? toLabel(endTime) : '')
     setEditing(true)
@@ -122,7 +129,7 @@ export function AnnotationItem({
     }
 
     setTimeError('')
-    onSave?.(id, { content: trimmed, timestamp: newStart, endTime: newEnd })
+    onSave?.(id, { content: trimmed, timestamp: newStart, endTime: newEnd, category: editCategory })
     setEditing(false)
   }
 
@@ -321,6 +328,8 @@ export function AnnotationItem({
         <div className="flex-1 min-w-0">
           {editing ? (
             <div className="space-y-3">
+              {/* Category picker in edit mode */}
+              <CategoryPicker value={editCategory} onChange={setEditCategory} />
               <textarea
                 value={editContent}
                 onChange={(e) => setEditContent(e.target.value)}
@@ -367,6 +376,19 @@ export function AnnotationItem({
             </div>
           ) : (
             <>
+              {/* Category badge */}
+              {category && category !== 'note' && (() => {
+                const cat = getCategoryDef(category)
+                return (
+                  <span className={cn(
+                    'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium border mb-1.5',
+                    cat.bgColor, cat.color, cat.borderColor
+                  )}>
+                    <span className="text-[11px]">{cat.icon}</span>
+                    {cat.shortLabel}
+                  </span>
+                )
+              })()}
               <p className="text-sm leading-relaxed text-foreground/90 whitespace-pre-wrap break-words">
                 {content}
               </p>

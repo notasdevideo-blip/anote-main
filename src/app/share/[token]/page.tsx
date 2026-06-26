@@ -242,7 +242,7 @@ export default function SharedVideoPage() {
     }
   }
 
-  const handleSaveAnnotation = async (id: string, data: { content: string; timestamp: number; endTime: number | null }) => {
+  const handleSaveAnnotation = async (id: string, data: { content: string; timestamp: number; endTime: number | null; category?: string | null }) => {
     if (!canEdit) return
     try {
       const updated = await apiFetch(`/api/annotations/${id}`, {
@@ -584,6 +584,7 @@ export default function SharedVideoPage() {
                           <AnnotationItem
                             id={annotation.id}
                             content={annotation.content}
+                            category={annotation.category}
                             timestamp={annotation.timestamp}
                             endTime={annotation.endTime}
                             commentCount={annotation._count?.comments}
