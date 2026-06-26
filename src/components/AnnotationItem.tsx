@@ -86,6 +86,7 @@ export function AnnotationItem({
   const [clipToken, setClipToken] = useState<string | null>(null)
   const [clipCopied, setClipCopied] = useState(false)
   const [textCopied, setTextCopied] = useState(false)
+  const [tagEditing, setTagEditing] = useState(false)
 
   // Sync local state when props change outside edit mode
   useEffect(() => {
@@ -103,6 +104,7 @@ export function AnnotationItem({
     setEditCategory(category || null)
     setEditStart(toLabel(timestamp))
     setEditEnd(endTime != null && endTime > timestamp ? toLabel(endTime) : '')
+    setTagEditing(false)
     setEditing(true)
   }
 
@@ -376,19 +378,48 @@ export function AnnotationItem({
             </div>
           ) : (
             <>
-              {/* Category badge */}
-              {category && category !== 'note' && (() => {
-                const cat = getCategoryDef(category)
-                return (
+              {/* Inline tag — always visible, directly editable */}
+              {!readOnly ? (
+                tagEditing ? (
+                  <div className="mb-1.5">
+                    <CategoryPicker
+                      value={category || null}
+                      onChange={(newCat) => {
+                        onSave?.(id, { content, timestamp, endTime: endTime ?? null, category: newCat })
+                        setTagEditing(false)
+                      }}
+                    />
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setTagEditing(true)}
+                    className={cn(
+                      'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium border mb-1.5 transition-all hover:opacity-80',
+                      category
+                        ? (() => { const c = getCategoryDef(category); return `${c.bgColor} ${c.color} ${c.borderColor}` })()
+                        : 'border-dashed border-violet-200 dark:border-violet-700 text-muted-foreground hover:border-violet-400 dark:hover:border-violet-500'
+                    )}
+                  >
+                    {category ? (() => {
+                      const c = getCategoryDef(category)
+                      return <><span className="text-[11px]">{c.icon}</span>{c.shortLabel}</>
+                    })() : (
+                      <><span className="text-muted-foreground/60">+</span>Tag</>
+                    )}
+                  </button>
+                )
+              ) : (
+                category && (
                   <span className={cn(
                     'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium border mb-1.5',
-                    cat.bgColor, cat.color, cat.borderColor
+                    (() => { const c = getCategoryDef(category); return `${c.bgColor} ${c.color} ${c.borderColor}` })()
                   )}>
-                    <span className="text-[11px]">{cat.icon}</span>
-                    {cat.shortLabel}
+                    <span className="text-[11px]">{getCategoryDef(category).icon}</span>
+                    {getCategoryDef(category).shortLabel}
                   </span>
                 )
-              })()}
+              )}
               <p className="text-sm leading-relaxed text-foreground/90 whitespace-pre-wrap break-words">
                 {content}
               </p>
