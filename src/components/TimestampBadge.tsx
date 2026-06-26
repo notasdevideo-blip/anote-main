@@ -110,6 +110,26 @@ export function TimestampBadge({ seconds, endTime, onClick, editable, onTimeChan
     requestAnimationFrame(() => startInputRef.current?.select())
   }, [seconds, endTime])
 
+  // Live validation message
+  const liveError = (() => {
+    const s = fromLabel(editStart)
+    const eRaw = editEnd.trim()
+    const e = eRaw ? fromLabel(eRaw) : null
+    if (s === null && editStart.trim() !== '') return 'Invalid start time format'
+    if (e === null && eRaw !== '') return 'Invalid end time format'
+    if (s !== null && e !== null && e <= s) return `Out (${toLabel(e)}) must be after In (${toLabel(s)})`
+    return ''
+  })()
+
+  const canSave = (() => {
+    const s = fromLabel(editStart)
+    if (s === null || s < 0) return false
+    const eRaw = editEnd.trim()
+    const e = eRaw ? fromLabel(eRaw) : null
+    if (e !== null && e <= s) return false
+    return true
+  })()
+
   const handleSave = useCallback(() => {
     const newStart = fromLabel(editStart)
     if (newStart === null || newStart < 0) {
@@ -122,7 +142,7 @@ export function TimestampBadge({ seconds, endTime, onClick, editable, onTimeChan
     const newEnd = endRaw ? fromLabel(endRaw) : null
 
     if (newEnd !== null && newEnd <= newStart) {
-      setError('End must be after start')
+      setError(`Out (${toLabel(newEnd)}) must be after In (${toLabel(newStart)})`)
       endInputRef.current?.focus()
       return
     }
@@ -296,9 +316,15 @@ export function TimestampBadge({ seconds, endTime, onClick, editable, onTimeChan
               />
             </div>
 
-            {/* Error */}
-            {error && (
-              <div className="text-[11px] text-red-500 font-medium px-1">{error}</div>
+            {/* Error — live + on-save */}
+            {(liveError || error) && (
+              <div className="flex items-center gap-1.5 px-1 text-[11px] font-medium text-red-500">
+                <svg className="w-3 h-3 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <circle cx="12" cy="12" r="10" />
+                  <path strokeLinecap="round" d="M12 8v4m0 4h.01" />
+                </svg>
+                {error || liveError}
+              </div>
             )}
 
             {/* Actions */}
@@ -316,10 +342,12 @@ export function TimestampBadge({ seconds, endTime, onClick, editable, onTimeChan
               <button
                 type="button"
                 onClick={handleSave}
+                disabled={!canSave}
                 className={cn(
-                  'inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg',
-                  'bg-violet-600 text-white hover:bg-violet-700 active:bg-violet-800 transition-colors',
-                  'shadow-sm shadow-violet-600/25',
+                  'inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg transition-colors',
+                  canSave
+                    ? 'bg-violet-600 text-white hover:bg-violet-700 active:bg-violet-800 shadow-sm shadow-violet-600/25'
+                    : 'bg-violet-300 text-violet-400 dark:bg-violet-900/40 dark:text-violet-600 cursor-not-allowed',
                 )}
               >
                 <Check className="w-3 h-3" /> Save
