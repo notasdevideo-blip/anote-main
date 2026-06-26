@@ -41,3 +41,28 @@ Stage Summary:
 - Context menu is context-aware: shows play/clip options only for segment annotations, edit/delete only for non-readonly users
 - Clip viewing now requires access: owner, video owner, video share recipient, or workspace member
 - Build verified clean
+---
+Task ID: 3
+Agent: main
+Task: Inline editing mode for annotation list
+
+Work Log:
+- Read and analyzed full AnnotationItem.tsx, AnnotateView.tsx, CategoryPicker.tsx, TimestampBadge.tsx
+- Rewrote AnnotationItem.tsx with seamless inline editing experience:
+  - Text transforms in-place to an auto-resizing transparent textarea (looks identical to display text)
+  - Category picker stays in same position, auto-saves on change
+  - Timestamp becomes a clickable badge that toggles a compact inline time editor (In/Out fields with Now buttons, live duration, Enter to advance, validation)
+  - Edit mode shows visual card elevation (ring, shadow, border highlight)
+  - Toolbar with Tag/Time toggle buttons + Discard/Save actions
+  - Keyboard hints (Ctrl+Enter, Esc) shown below the action bar
+  - Saving state with spinner on the Save button
+  - Category changes auto-save immediately without requiring full save
+  - Timestamp edits save independently when clicking the checkmark
+- Build verified clean with no errors
+
+Stage Summary:
+- AnnotationItem now supports true inline editing: click the pencil icon and text becomes editable in place
+- Three inline-editable fields: text (auto-resize textarea), category (dropdown in place), timestamp (compact In/Out editor)
+- Category and timestamp can be saved independently or all together via Save button
+- Smooth AnimatePresence transitions for timestamp editor panel
+- Visual feedback: card gets ring+shadow in edit mode
