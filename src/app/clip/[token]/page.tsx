@@ -84,7 +84,12 @@ export default function ClipPage() {
         setClip(data)
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : 'Failed to load clip'
-        setError(msg)
+        // Provide a friendlier message for access denied
+        if (msg.includes('Access denied')) {
+          setError('You do not have permission to view this clip. Access is inherited from the parent video\'s sharing settings.')
+        } else {
+          setError(msg)
+        }
       } finally {
         setLoading(false)
       }

@@ -1,9 +1,21 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { motion } from 'framer-motion'
-import { Pencil, Trash2, Check, X, ListPlus, Film, Link2 } from 'lucide-react'
+import { motion, AnimatePresence } from 'framer-motion'
+import {
+  Pencil,
+  Trash2,
+  Check,
+  X,
+  ListPlus,
+  Film,
+  Link2,
+  Play,
+  Clock,
+  Copy,
+} from 'lucide-react'
 import { TimestampBadge } from './TimestampBadge'
+import { AnnotationContextMenu, type ContextMenuAction } from './AnnotationContextMenu'
 import { parseTimeLabel } from './TimeRangeInput'
 import { CommentThread } from './CommentThread'
 import { AddToPlaylistPopover } from './AddToPlaylistPopover'
@@ -27,6 +39,10 @@ interface AnnotationItemProps {
   readOnly?: boolean
   currentTime?: number
   className?: string
+  /** Context menu position + annotationId, or null to hide */
+  contextMenuState?: { annotationId: string; x: number; y: number } | null
+  onContextMenu?: (e: React.MouseEvent, annotationId: string) => void
+  onContextMenuClose?: () => void
 }
 
 function toLabel(secs: number): string {
@@ -51,6 +67,9 @@ export function AnnotationItem({
   readOnly = false,
   currentTime,
   className,
+  contextMenuState,
+  onContextMenu,
+  onContextMenuClose,
 }: AnnotationItemProps) {
   const [editing, setEditing] = useState(false)
   const [editContent, setEditContent] = useState(content)
@@ -61,6 +80,7 @@ export function AnnotationItem({
   const [clipCreating, setClipCreating] = useState(false)
   const [clipToken, setClipToken] = useState<string | null>(null)
   const [clipCopied, setClipCopied] = useState(false)
+  const [textCopied, setTextCopied] = useState(false)
 
   // Sync local state when props change outside edit mode
   useEffect(() => {
@@ -147,6 +167,98 @@ export function AnnotationItem({
     } catch {}
   }
 
+  const handleCopyText = async () => {
+    try {
+      await navigator.clipboard.writeText(content)
+      setTextCopied(true)
+      setTimeout(() => setTextCopied(false), 1500)
+    } catch {}
+  }
+
+  const hasSegment = endTime != null && endTime > timestamp
+
+  // Build context menu actions
+  const contextMenuActions: ContextMenuAction[] = []
+  if (!editing) {
+    // Play segment
+    if (hasSegment && onTimestampClick) {
+      contextMenuActions.push({
+        key: 'play',
+        label: 'Play segment',
+        icon: Play,
+        onClick: () => { onContextMenuClose?.(); onTimestampClick() },
+      })
+    }
+    // Seek to time
+    if (onTimestampClick) {
+      contextMenuActions.push({
+        key: 'seek',
+        label: hasSegment
+          ? `Seek to ${formatTimestamp(timestamp)}`
+          : 'Jump to timestamp',
+        icon: Clock,
+        onClick: () => { onContextMenuClose?.(); onTimestampClick() },
+        dividerAfter: true,
+      })
+    }
+    // Create / copy clip
+    if (hasSegment && videoId) {
+      if (clipToken) {
+        contextMenuActions.push({
+          key: 'copy-clip',
+          label: clipCopied ? 'Copied!' : 'Copy clip link',
+          icon: clipCopied ? Check : Link2,
+          onClick: () => { handleCopyClipLink(); setTimeout(() => onContextMenuClose?.(), 300) },
+        })
+      } else {
+        contextMenuActions.push({
+          key: 'create-clip',
+          label: clipCreating ? 'Creating...' : 'Create clip',
+          icon: Film,
+          onClick: () => { onContextMenuClose?.(); handleCreateClip() },
+          disabled: clipCreating,
+        })
+      }
+      contextMenuActions[contextMenuActions.length - 1].dividerAfter = true
+    }
+    // Copy text
+    contextMenuActions.push({
+      key: 'copy-text',
+      label: textCopied ? 'Copied!' : 'Copy text',
+      icon: textCopied ? Check : Copy,
+      onClick: () => { handleCopyText(); setTimeout(() => onContextMenuClose?.(), 300) },
+    })
+    // Add to playlist (only if not readOnly)
+    if (!readOnly) {
+      contextMenuActions.push({
+        key: 'add-playlist',
+        label: 'Add to playlist',
+        icon: ListPlus,
+        onClick: () => { onContextMenuClose?.(); setShowPlaylistPopover(true) },
+        dividerAfter: true,
+      })
+    }
+    // Edit
+    if (onSave && !readOnly) {
+      contextMenuActions.push({
+        key: 'edit',
+        label: 'Edit',
+        icon: Pencil,
+        onClick: () => { onContextMenuClose?.(); startEditing() },
+      })
+    }
+    // Delete
+    if (onDelete && !readOnly) {
+      contextMenuActions.push({
+        key: 'delete',
+        label: 'Delete',
+        icon: Trash2,
+        onClick: () => { onContextMenuClose?.(); onDelete(id) },
+        destructive: true,
+      })
+    }
+  }
+
   const clipButton = (
     <div className="relative">
       <button
@@ -177,6 +289,8 @@ export function AnnotationItem({
     </div>
   )
 
+  const isContextMenuOpen = contextMenuState?.annotationId === id
+
   return (
     <motion.div
       layout
@@ -191,6 +305,7 @@ export function AnnotationItem({
         'hover:shadow-lg hover:shadow-violet-500/5',
         className
       )}
+      onContextMenu={(e) => onContextMenu?.(e, id)}
     >
       <div className="flex items-start gap-3">
         <div className="flex-shrink-0 mt-0.5">
@@ -267,7 +382,7 @@ export function AnnotationItem({
         {!editing && !readOnly && (
           <div className="flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex gap-1">
             {/* Create clip button — only for annotations with an end time */}
-            {endTime != null && endTime > timestamp && clipButton}
+            {hasSegment && clipButton}
             <div className="relative">
               <button
                 onClick={() => setShowPlaylistPopover(!showPlaylistPopover)}
@@ -304,12 +419,24 @@ export function AnnotationItem({
           </div>
         )}
         {/* Clip button for readOnly mode */}
-        {!editing && readOnly && endTime != null && endTime > timestamp && (
+        {!editing && readOnly && hasSegment && (
           <div className="flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
             {clipButton}
           </div>
         )}
       </div>
+
+      {/* Context menu */}
+      <AnimatePresence>
+        {isContextMenuOpen && contextMenuState && (
+          <AnnotationContextMenu
+            x={contextMenuState.x}
+            y={contextMenuState.y}
+            onClose={onContextMenuClose ?? (() => {})}
+            actions={contextMenuActions}
+          />
+        )}
+      </AnimatePresence>
     </motion.div>
   )
 }

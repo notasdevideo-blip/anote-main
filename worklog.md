@@ -23,4 +23,21 @@ Stage Summary:
 - Clip page auto-plays the segment with strict boundary enforcement
 - Clip button appears on hover for any annotation with an end time
 - Works in both main annotate view and shared video page
-- Key files: prisma/schema.prisma, src/app/api/clips/route.ts, src/app/api/clips/[token]/route.ts, src/app/clip/[token]/page.tsx, src/components/AnnotationItem.tsx
+- Key files: prisma/schema.prisma, src/app/api/clips/route.ts, src/app/api/clips/[token]/route.ts, src/app/clip/[token]/page.tsx, src/components/AnnotationItem.tsx---
+Task ID: 1
+Agent: main
+Task: Add context menu on annotations + clip access inheritance from parent video sharing
+
+Work Log:
+- Created `src/components/AnnotationContextMenu.tsx` — reusable context menu component with `useAnnotationContextMenu` hook
+- Updated `src/components/AnnotationItem.tsx` — added `onContextMenu` handler, `contextMenuState`/`onContextMenuClose` props, builds dynamic action list (play segment, seek, create/copy clip, copy text, add to playlist, edit, delete)
+- Updated `src/components/AnnotateView.tsx` — imported hook, passed context menu state to all AnnotationItem instances
+- Updated `src/app/share/[token]/page.tsx` — same context menu wiring for shared video annotations
+- Updated `src/app/api/clips/[token]/route.ts` — GET now enforces access: clip owner, video owner, active share recipient, or workspace member
+- Updated `src/app/clip/[token]/page.tsx` — shows friendly "Access inherited from parent video sharing" message on 403
+
+Stage Summary:
+- Right-click context menu works on all annotations in both AnnotateView and shared video view
+- Context menu is context-aware: shows play/clip options only for segment annotations, edit/delete only for non-readonly users
+- Clip viewing now requires access: owner, video owner, video share recipient, or workspace member
+- Build verified clean

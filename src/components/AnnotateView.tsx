@@ -26,6 +26,7 @@ import { exportAnnotations, type ExportFormat } from '@/lib/export'
 import { YouTubePlayer } from '@/components/YouTubePlayer'
 import { AnnotationTimeline } from '@/components/AnnotationTimeline'
 import { AnnotationItem } from '@/components/AnnotationItem'
+import { useAnnotationContextMenu } from '@/components/AnnotationContextMenu'
 import { ShareDialog } from '@/components/ShareDialog'
 import { PlaylistBar } from '@/components/PlaylistBar'
 import { AnnotationPlaylistBar } from '@/components/AnnotationPlaylistBar'
@@ -69,6 +70,7 @@ export function AnnotateView() {
   const [shareOpen, setShareOpen] = useState(false)
   const [clipDialogOpen, setClipDialogOpen] = useState(false)
   const [clipsPanelOpen, setClipsPanelOpen] = useState(false)
+  const { contextMenu, handleContextMenu, closeContextMenu } = useAnnotationContextMenu()
   const [currentTime, setCurrentTime] = useState(0)
   const [activeSegment, setActiveSegment] = useState<{ startTime: number; endTime: number; annotationId: string } | null>(null)
   const segmentPausedRef = useRef(false)
@@ -782,6 +784,9 @@ export function AnnotateView() {
                       onDelete={isReadOnly ? undefined : handleDeleteAnnotation}
                       readOnly={isReadOnly}
                       currentTime={currentTime}
+                      contextMenuState={contextMenu}
+                      onContextMenu={handleContextMenu}
+                      onContextMenuClose={closeContextMenu}
                     />
                   ))}
                 </AnimatePresence>

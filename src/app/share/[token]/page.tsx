@@ -29,6 +29,7 @@ import { exportAnnotations, type ExportFormat } from '@/lib/export'
 import { YouTubePlayer } from '@/components/YouTubePlayer'
 import { AnnotationTimeline } from '@/components/AnnotationTimeline'
 import { AnnotationItem } from '@/components/AnnotationItem'
+import { useAnnotationContextMenu } from '@/components/AnnotationContextMenu'
 import { cn } from '@/lib/utils'
 import { TimeRangeInput, parseTimeLabel } from '@/components/TimeRangeInput'
 
@@ -71,6 +72,7 @@ export default function SharedVideoPage() {
   const [saving, setSaving] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
   const exportMenuRef = useRef<HTMLDivElement>(null)
+  const { contextMenu, handleContextMenu, closeContextMenu } = useAnnotationContextMenu()
 
   // Segment playback state
   const [activeSegment, setActiveSegment] = useState<{ startTime: number; endTime: number; annotationId: string } | null>(null)
@@ -592,6 +594,9 @@ export default function SharedVideoPage() {
                             onDelete={canEdit ? handleDeleteAnnotation : undefined}
                             readOnly={!canEdit}
                             currentTime={currentTime}
+                            contextMenuState={contextMenu}
+                            onContextMenu={handleContextMenu}
+                            onContextMenuClose={closeContextMenu}
                           />
                           {/* Author badge for shared videos */}
                           {annotation.user && (
