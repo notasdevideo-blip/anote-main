@@ -77,6 +77,7 @@ export default function SharedVideoPage() {
   // Segment playback state
   const [activeSegment, setActiveSegment] = useState<{ startTime: number; endTime: number; annotationId: string } | null>(null)
   const segmentPausedRef = useRef(false)
+  const segmentStartingRef = useRef(false)
 
   const postToPlayer = useCallback((func: string, args: unknown[] = []) => {
     const iframe = document.querySelector('iframe')
@@ -93,15 +94,19 @@ export default function SharedVideoPage() {
   const playVideo = useCallback(() => postToPlayer('playVideo'), [postToPlayer])
 
   // Enforce segment bounds: pause at end, snap back if time skips past, snap to start if seeking before
+  // segmentStartingRef prevents false triggers during the initial seek-to-start phase
   useEffect(() => {
     if (!activeSegment) {
       segmentPausedRef.current = false
       return
     }
+    // Skip checks while seeking to the start of a new segment
+    if (segmentStartingRef.current) return
+
     const { startTime, endTime } = activeSegment
 
     // Went past end time — pause and seek back to end
-    if (currentTime > endTime + 0.5) {
+    if (currentTime > endTime + 1.5) {
       pauseVideo()
       seekTo(endTime)
       segmentPausedRef.current = true
@@ -109,7 +114,7 @@ export default function SharedVideoPage() {
     }
 
     // Reached end time — pause in place
-    if (!segmentPausedRef.current && currentTime >= endTime - 0.3 && currentTime <= endTime + 0.5) {
+    if (!segmentPausedRef.current && currentTime >= endTime - 0.2 && currentTime <= endTime + 1.5) {
       segmentPausedRef.current = true
       pauseVideo()
       return
@@ -127,14 +132,19 @@ export default function SharedVideoPage() {
   const handleSegmentPlay = useCallback((annotation: Annotation) => {
     const startTime = annotation.timestamp
     const endTime = annotation.endTime
+    segmentPausedRef.current = false
+    segmentStartingRef.current = true
     if (endTime != null && endTime > startTime) {
-      segmentPausedRef.current = false
       setActiveSegment({ startTime, endTime, annotationId: annotation.id })
       seekTo(startTime)
-      setTimeout(() => playVideo(), 300)
+      setTimeout(() => {
+        playVideo()
+        setTimeout(() => { segmentStartingRef.current = false }, 600)
+      }, 300)
     } else {
       setActiveSegment(null)
       seekTo(startTime)
+      segmentStartingRef.current = false
     }
   }, [seekTo, playVideo])
 

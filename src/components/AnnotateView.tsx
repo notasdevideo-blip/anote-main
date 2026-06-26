@@ -76,6 +76,7 @@ export function AnnotateView() {
   const [currentTime, setCurrentTime] = useState(0)
   const [activeSegment, setActiveSegment] = useState<{ startTime: number; endTime: number; annotationId: string } | null>(null)
   const segmentPausedRef = useRef(false)
+  const segmentStartingRef = useRef(false)
   const [newStart, setNewStart] = useState('')
   const [newEnd, setNewEnd] = useState('')
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -269,15 +270,19 @@ export function AnnotateView() {
   }, [currentAnnotationPlaylist, annotationPlaylistIndex])
 
   // Enforce segment bounds: pause at end, snap back if time skips past, snap to start if seeking before
+  // segmentStartingRef prevents false triggers during the initial seek-to-start phase
   useEffect(() => {
     if (!activeSegment) {
       segmentPausedRef.current = false
       return
     }
+    // Skip checks while seeking to the start of a new segment
+    if (segmentStartingRef.current) return
+
     const { startTime, endTime } = activeSegment
 
     // Went past end time — pause and seek back to end
-    if (currentTime > endTime + 0.5) {
+    if (currentTime > endTime + 1.5) {
       pauseVideo()
       seekTo(endTime)
       segmentPausedRef.current = true
@@ -286,7 +291,7 @@ export function AnnotateView() {
     }
 
     // Reached end time — pause in place
-    if (!segmentPausedRef.current && currentTime >= endTime - 0.3 && currentTime <= endTime + 0.5) {
+    if (!segmentPausedRef.current && currentTime >= endTime - 0.2 && currentTime <= endTime + 1.5) {
       segmentPausedRef.current = true
       pauseVideo()
       maybeAdvancePlaylist()
@@ -306,13 +311,19 @@ export function AnnotateView() {
     const startTime = annotation.timestamp
     const endTime = annotation.endTime
     segmentPausedRef.current = false
+    segmentStartingRef.current = true
     if (endTime != null && endTime > startTime) {
       setActiveSegment({ startTime, endTime, annotationId: annotation.id })
       seekTo(startTime)
-      setTimeout(() => playVideo(), 300)
+      setTimeout(() => {
+        playVideo()
+        // Allow segment enforcement after seek+play settle
+        setTimeout(() => { segmentStartingRef.current = false }, 600)
+      }, 300)
     } else {
       setActiveSegment(null)
       seekTo(startTime)
+      segmentStartingRef.current = false
     }
   }, [seekTo, playVideo])
 
@@ -340,13 +351,18 @@ export function AnnotateView() {
     const startTime = annotation.timestamp
     const endTime = annotation.endTime
     segmentPausedRef.current = false
+    segmentStartingRef.current = true
     if (endTime != null && endTime > startTime) {
       setActiveSegment({ startTime, endTime, annotationId: annotation.id })
       seekTo(startTime)
-      setTimeout(() => playVideo(), 500)
+      setTimeout(() => {
+        playVideo()
+        setTimeout(() => { segmentStartingRef.current = false }, 600)
+      }, 500)
     } else {
       setActiveSegment(null)
       seekTo(startTime)
+      segmentStartingRef.current = false
     }
   }, [annotationPlaylistIndex, currentAnnotationPlaylist, currentVideo, seekTo, playVideo])
 

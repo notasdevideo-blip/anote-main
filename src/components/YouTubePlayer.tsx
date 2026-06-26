@@ -30,7 +30,7 @@ export function YouTubePlayer({ youtubeId, onTimeUpdate, onDurationChange, class
           '*'
         )
       }
-    }, 500)
+    }, 200)
   }, [])
 
   useEffect(() => {

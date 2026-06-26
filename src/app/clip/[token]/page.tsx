@@ -52,6 +52,7 @@ export default function ClipPage() {
   const [ended, setEnded] = useState(false)
   const [copied, setCopied] = useState(false)
   const segmentPausedRef = useRef(false)
+  const segmentStartingRef = useRef(false)
   const hasAutoPlayedRef = useRef(false)
 
   const postToPlayer = useCallback((func: string, args: unknown[] = []) => {
@@ -101,10 +102,12 @@ export default function ClipPage() {
   useEffect(() => {
     if (!clip || hasAutoPlayedRef.current || videoDuration === 0) return
     hasAutoPlayedRef.current = true
+    segmentStartingRef.current = true
     const timer = setTimeout(() => {
       seekTo(clip.startTime)
       setTimeout(() => {
         playVideo()
+        setTimeout(() => { segmentStartingRef.current = false }, 600)
       }, 400)
     }, 600)
     return () => clearTimeout(timer)
@@ -113,10 +116,12 @@ export default function ClipPage() {
   // Enforce segment bounds
   useEffect(() => {
     if (!clip || ended) return
+    // Skip checks while seeking to the start of the clip
+    if (segmentStartingRef.current) return
     const { startTime, endTime } = clip
 
     // Reached end time — pause and mark ended
-    if (!segmentPausedRef.current && currentTime >= endTime - 0.3 && currentTime <= endTime + 0.5) {
+    if (!segmentPausedRef.current && currentTime >= endTime - 0.2 && currentTime <= endTime + 1.5) {
       segmentPausedRef.current = true
       pauseVideo()
       setPlaying(false)
@@ -125,7 +130,7 @@ export default function ClipPage() {
     }
 
     // Went past end time — seek back and pause
-    if (currentTime > endTime + 0.5) {
+    if (currentTime > endTime + 1.5) {
       pauseVideo()
       seekTo(endTime)
       segmentPausedRef.current = true
@@ -163,9 +168,13 @@ export default function ClipPage() {
   const handleReplay = () => {
     if (!clip) return
     segmentPausedRef.current = false
+    segmentStartingRef.current = true
     setEnded(false)
     seekTo(clip.startTime)
-    setTimeout(() => playVideo(), 300)
+    setTimeout(() => {
+      playVideo()
+      setTimeout(() => { segmentStartingRef.current = false }, 600)
+    }, 300)
   }
 
   const handleCopyLink = async () => {
