@@ -20,6 +20,7 @@ import {
   BookOpen,
   Film,
   Upload,
+  ListOrdered,
 } from 'lucide-react'
 import { useAppStore, type VideoWithCounts, type Annotation } from '@/store/useAppStore'
 import { apiFetch, extractYouTubeId, isDirectVideoUrl, formatTimestamp } from '@/lib/api'
@@ -38,6 +39,7 @@ import { cn } from '@/lib/utils'
 import { TimeRangeInput, parseTimeLabel } from '@/components/TimeRangeInput'
 import { ClipDialog } from '@/components/ClipDialog'
 import { ClipsPanel } from '@/components/ClipsPanel'
+import { ChapterPlayer, type Chapter } from '@/components/ChapterPlayer'
 
 export function AnnotateView() {
   const {
@@ -77,6 +79,7 @@ export function AnnotateView() {
   const [shareOpen, setShareOpen] = useState(false)
   const [clipDialogOpen, setClipDialogOpen] = useState(false)
   const [clipsPanelOpen, setClipsPanelOpen] = useState(false)
+  const [chapterViewOpen, setChapterViewOpen] = useState(false)
   const { contextMenu, handleContextMenu, closeContextMenu } = useAnnotationContextMenu()
   const [currentTime, setCurrentTime] = useState(0)
   const [activeSegment, setActiveSegment] = useState<{ startTime: number; endTime: number; annotationId: string } | null>(null)
@@ -669,6 +672,24 @@ export function AnnotateView() {
             <span className="hidden sm:inline">{documentMode ? 'Annotate' : 'Document'}</span>
           </button>
 
+          {/* Chapter player toggle */}
+          {!documentMode && (
+          <button
+            onClick={() => setChapterViewOpen(!chapterViewOpen)}
+            disabled={currentAnnotations.length === 0}
+            className={cn(
+              'inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border transition-colors',
+              chapterViewOpen
+                ? 'bg-violet-600 text-white border-violet-600 shadow-sm shadow-violet-500/20'
+                : 'border-violet-100 dark:border-violet-800/30 text-violet-700 dark:text-violet-300 bg-violet-50 dark:bg-violet-900/20 hover:bg-violet-100 dark:hover:bg-violet-900/40 disabled:opacity-40 disabled:cursor-not-allowed'
+            )}
+            title="Chapter navigation"
+          >
+            <ListOrdered className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Chapters</span>
+          </button>
+          )}
+
           {/* Share button (only for own videos, hide in document mode) */}
           {!sharedVideoPermission && !documentMode && (
           <button
@@ -842,6 +863,34 @@ export function AnnotateView() {
               onSeek={(time) => { setActiveSegment(null); segmentPausedRef.current = false; seekTo(time) }}
             />
           </div>
+
+          {/* Chapter player */}
+          {chapterViewOpen && (
+            <ChapterPlayer
+              chapters={currentAnnotations.map((a) => ({
+                id: a.id,
+                title: a.content,
+                category: a.category ?? null,
+                startTime: a.timestamp,
+                endTime: a.endTime ?? null,
+              } as Chapter))}
+              currentTime={currentTime}
+              duration={videoDuration}
+              onSeek={(time) => { setActiveSegment(null); segmentPausedRef.current = false; seekTo(time) }}
+              onPlayChapter={(ch) => {
+                if (ch.endTime != null && ch.endTime > ch.startTime) {
+                  segmentPausedRef.current = false
+                  segmentStartingRef.current = true
+                  setActiveSegment({ startTime: ch.startTime, endTime: ch.endTime, annotationId: ch.id })
+                  seekTo(ch.startTime)
+                  setTimeout(() => {
+                    playVideo()
+                    setTimeout(() => { segmentStartingRef.current = false }, 600)
+                  }, 300)
+                }
+              }}
+            />
+          )}
 
           {/* Shared video permission banner */}
           {sharedVideoPermission && (
