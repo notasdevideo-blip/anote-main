@@ -96,7 +96,7 @@ export default function SharedVideoPage() {
     }
   }, [])
 
-  // Auto-pause at segment end time
+  // Enforce segment bounds: pause at end, snap back if user seeks outside range
   useEffect(() => {
     if (!activeSegment) {
       segmentPausedRef.current = false
@@ -106,11 +106,30 @@ export default function SharedVideoPage() {
   }, [activeSegment])
 
   useEffect(() => {
-    if (!activeSegment || segmentPausedRef.current) return
-    // Allow a small buffer (0.3s) before enforcing pause
-    if (currentTime >= activeSegment.endTime - 0.3 && currentTime <= activeSegment.endTime + 0.5) {
+    if (!activeSegment) return
+    const { startTime, endTime } = activeSegment
+
+    // Went past end time — pause and seek back to end
+    if (currentTime > endTime + 0.5) {
+      pauseVideo()
+      seekTo(endTime)
+      segmentPausedRef.current = true
+      return
+    }
+
+    // Reached end time — pause in place
+    if (!segmentPausedRef.current && currentTime >= endTime - 0.3 && currentTime <= endTime + 0.5) {
       segmentPausedRef.current = true
       pauseVideo()
+      return
+    }
+
+    // User seeked before start — snap to start
+    if (currentTime < startTime - 0.5) {
+      seekTo(startTime)
+      segmentPausedRef.current = true
+      pauseVideo()
+      return
     }
   }, [currentTime, activeSegment, pauseVideo])
 
@@ -415,7 +434,7 @@ export default function SharedVideoPage() {
                   annotations={annotations}
                   currentTime={currentTime}
                   duration={videoDuration}
-                  onSeek={seekTo}
+                  onSeek={(time) => { setActiveSegment(null); segmentPausedRef.current = false; seekTo(time) }}
                 />
               </div>
 
