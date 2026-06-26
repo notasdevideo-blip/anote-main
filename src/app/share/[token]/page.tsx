@@ -31,6 +31,7 @@ import { NativeVideoPlayer } from '@/components/NativeVideoPlayer'
 import { AnnotationTimeline } from '@/components/AnnotationTimeline'
 import { AnnotationItem } from '@/components/AnnotationItem'
 import { useAnnotationContextMenu } from '@/components/AnnotationContextMenu'
+import { CategoryPicker } from '@/components/CategoryPicker'
 import { cn } from '@/lib/utils'
 import { TimeRangeInput, parseTimeLabel } from '@/components/TimeRangeInput'
 
@@ -69,6 +70,7 @@ export default function SharedVideoPage() {
   const [currentTime, setCurrentTime] = useState(0)
   const [videoDuration, setVideoDuration] = useState(0)
   const [newAnnotation, setNewAnnotation] = useState('')
+  const [newCategory, setNewCategory] = useState<string | null>(null)
   const [newStart, setNewStart] = useState('')
   const [newEnd, setNewEnd] = useState('')
   const [saving, setSaving] = useState(false)
@@ -253,13 +255,15 @@ export default function SharedVideoPage() {
       setSaving(true)
       const annotation = await apiFetch(`/api/videos/${shareData.video.id}/annotations`, {
         method: 'POST',
-        body: JSON.stringify({ content: newAnnotation.trim(), timestamp: startSec, ...(endSec != null && { endTime: endSec }) }),
+        body: JSON.stringify({ content: newAnnotation.trim(), timestamp: startSec, ...(endSec != null && { endTime: endSec }), ...(newCategory && { category: newCategory }) }),
       })
+      setNewCategory(null)
       setShareData((prev) => {
         if (!prev) return prev
         return { ...prev, video: { ...prev.video, annotations: [...prev.video.annotations, annotation] } }
       })
       setNewAnnotation('')
+      setNewCategory(null)
       setNewStart('')
       setNewEnd('')
     } catch (err) {
@@ -559,6 +563,11 @@ export default function SharedVideoPage() {
                   <div className="flex flex-wrap items-center gap-2 mb-3">
                     <PlusCircle className="w-4 h-4 text-violet-500" />
                     <span className="text-sm font-medium text-foreground">Add Annotation</span>
+                    <div className="ml-auto">
+                      <CategoryPicker value={newCategory} onChange={setNewCategory} />
+                    </div>
+                  </div>
+                  <div className="mb-3">
                     <TimeRangeInput
                       startTime={newStart}
                       endTime={newEnd}

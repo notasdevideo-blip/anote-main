@@ -68,6 +68,7 @@ export async function GET(
       annotations: video.annotations.map((a) => ({
         id: a.id,
         content: a.content,
+        category: a.category,
         timestamp: a.timestamp,
         endTime: a.endTime,
         videoId: a.videoId,

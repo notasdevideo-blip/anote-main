@@ -199,6 +199,8 @@ export function Dashboard() {
         youtubeId: video.youtubeId,
         title: video.title,
         thumbnailUrl: video.thumbnailUrl,
+        filePath: video.filePath || '',
+        fileSize: 0,
         userId: video.userId || '',
         createdAt: video.createdAt,
         updatedAt: video.createdAt,

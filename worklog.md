@@ -66,3 +66,21 @@ Stage Summary:
 - Category and timestamp can be saved independently or all together via Save button
 - Smooth AnimatePresence transitions for timestamp editor panel
 - Visual feedback: card gets ring+shadow in edit mode
+---
+Task ID: 4
+Agent: main
+Task: Fix sharing links
+
+Work Log:
+- Investigated full sharing flow: ShareDialog, /api/videos/[id]/shares, /api/shares/[id], /api/shared, /share/[token] page, Dashboard openSharedVideo
+- Found 3 bugs:
+  1. /api/shares/[id] GET response was missing `category` field in annotation mapping — categories lost on share link
+  2. /share/[token] page had no CategoryPicker in add-annotation form and didn't send `category` in POST body
+  3. Dashboard `openSharedVideo` was missing `filePath`/`fileSize` when constructing VideoWithCounts — native videos shared via link would try YouTube player instead of native player
+- Fixed all 3 issues
+- Build verified clean
+
+Stage Summary:
+- Share links now preserve annotation categories correctly
+- Share page editors can set categories on new annotations
+- Native videos opened from dashboard "Shared with me" section now use the correct player
