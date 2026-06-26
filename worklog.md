@@ -84,3 +84,18 @@ Stage Summary:
 - Share links now preserve annotation categories correctly
 - Share page editors can set categories on new annotations
 - Native videos opened from dashboard "Shared with me" section now use the correct player
+---
+Task ID: 5
+Agent: main
+Task: Batch email sharing
+
+Work Log:
+- Created `/api/videos/[id]/shares/batch` POST endpoint: accepts `{ emails: string[], permission }`, validates all emails, deduplicates, creates/updates/skips per email, returns summary with created/updated/skipped counts, max 50 emails per batch
+- Rewrote ShareDialog with: chip-based multi-email input (paste comma/space/newline separated emails), live email validation (red chips for invalid), backspace to remove last chip, blur auto-adds, batch invite button showing count, result summary banner, single email still uses original endpoint for compatibility
+- Build verified clean with new route registered
+
+Stage Summary:
+- Share dialog now supports pasting multiple emails at once (comma, semicolon, space, or newline separated)
+- Email chips appear with validation, removable via X button or backspace
+- Batch API creates all shares in one request with dedup and permission update handling
+- Result banner shows "X invited, Y permissions updated, Z already shared"

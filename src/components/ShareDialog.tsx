@@ -15,6 +15,9 @@ import {
   Pencil,
   Link2,
   Users,
+  Loader2,
+  UserPlus,
+  AlertCircle,
 } from 'lucide-react'
 import { useAppStore, type VideoShare } from '@/store/useAppStore'
 import { apiFetch } from '@/lib/api'
@@ -26,15 +29,32 @@ interface ShareDialogProps {
   onClose: () => void
 }
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+/** Split pasted text into individual email tokens (comma, semicolon, space, newline) */
+function parseEmails(text: string): string[] {
+  return text
+    .split(/[,;\s\n]+/)
+    .map((s) => s.trim().toLowerCase())
+    .filter((s) => s.length > 0)
+}
+
 export function ShareDialog({ videoId, open, onClose }: ShareDialogProps) {
   const { userId, shares, setShares, addShare, removeShare, updateSharePermission } = useAppStore()
-  const [email, setEmail] = useState('')
+  const [inputValue, setInputValue] = useState('')
+  const [emailChips, setEmailChips] = useState<string[]>([])
   const [permission, setPermission] = useState<'view' | 'edit'>('view')
   const [inviteLoading, setInviteLoading] = useState(false)
   const [loading, setLoading] = useState(false)
   const [copiedIndex, setCopiedIndex] = useState<string | null>(null)
   const [copiedAll, setCopiedAll] = useState(false)
   const [error, setError] = useState('')
+  const [batchResult, setBatchResult] = useState<{
+    created: number
+    updated: number
+    skipped: number
+    total: number
+  } | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const overlayRef = useRef<HTMLDivElement>(null)
 
@@ -54,9 +74,11 @@ export function ShareDialog({ videoId, open, onClose }: ShareDialogProps) {
   useEffect(() => {
     if (open) {
       loadShares()
-      setEmail('')
+      setInputValue('')
+      setEmailChips([])
       setError('')
       setPermission('view')
+      setBatchResult(null)
     }
   }, [open, loadShares])
 
@@ -69,18 +91,121 @@ export function ShareDialog({ videoId, open, onClose }: ShareDialogProps) {
     return () => document.removeEventListener('keydown', handler)
   }, [open, onClose])
 
-  const handleInvite = async () => {
-    if (!email.trim() || !userId) return
+  // ── Email chip management ──
+  const addChipsFromText = useCallback((text: string) => {
+    const parsed = parseEmails(text)
+    if (parsed.length === 0) return
+
+    setEmailChips((prev) => {
+      const existing = new Set(prev)
+      const newOnes = parsed.filter((e) => !existing.has(e))
+      return [...prev, ...newOnes]
+    })
+    setInputValue('')
     setError('')
+  }, [])
+
+  const removeChip = useCallback((email: string) => {
+    setEmailChips((prev) => prev.filter((e) => e !== email))
+  }, [])
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' || e.key === ',' || e.key === ';' || e.key === 'Tab') {
+      e.preventDefault()
+      const trimmed = inputValue.trim()
+      if (trimmed) {
+        addChipsFromText(trimmed)
+      }
+    }
+    if (e.key === 'Backspace' && inputValue === '' && emailChips.length > 0) {
+      removeChip(emailChips[emailChips.length - 1])
+    }
+  }
+
+  const handlePaste = (e: React.ClipboardEvent) => {
+    const pasted = e.clipboardData.getData('text')
+    const parsed = parseEmails(pasted)
+    if (parsed.length > 1) {
+      // Multi-email paste — add all as chips
+      e.preventDefault()
+      addChipsFromText(pasted)
+    }
+    // Single email paste falls through to normal input handling
+  }
+
+  const handleBlur = () => {
+    if (inputValue.trim()) {
+      addChipsFromText(inputValue)
+    }
+  }
+
+  // ── Validate all chips ──
+  const invalidChips = emailChips.filter((e) => !EMAIL_RE.test(e))
+
+  // ── Invite (single or batch) ──
+  const handleInvite = async () => {
+    if (!userId) return
+
+    // Determine which emails to send
+    let emailsToSend: string[] = []
+    if (emailChips.length > 0) {
+      if (invalidChips.length > 0) {
+        setError(`Invalid email format: ${invalidChips[0]}${invalidChips.length > 1 ? ` +${invalidChips.length - 1} more` : ''}`)
+        return
+      }
+      emailsToSend = emailChips
+    } else if (inputValue.trim()) {
+      const email = inputValue.trim().toLowerCase()
+      if (!EMAIL_RE.test(email)) {
+        setError('Invalid email format')
+        return
+      }
+      emailsToSend = [email]
+    } else {
+      return
+    }
+
+    setError('')
+    setBatchResult(null)
     setInviteLoading(true)
+
     try {
-      const share = await apiFetch(`/api/videos/${videoId}/shares`, {
-        method: 'POST',
-        body: JSON.stringify({ email: email.trim(), permission }),
-      })
-      addShare(share)
-      setEmail('')
+      if (emailsToSend.length === 1) {
+        // Single invite — use existing endpoint
+        const share = await apiFetch(`/api/videos/${videoId}/shares`, {
+          method: 'POST',
+          body: JSON.stringify({ email: emailsToSend[0], permission }),
+        })
+        addShare(share)
+      } else {
+        // Batch invite
+        const data = await apiFetch(`/api/videos/${videoId}/shares/batch`, {
+          method: 'POST',
+          body: JSON.stringify({ emails: emailsToSend, permission }),
+        })
+        // Add all created/updated shares to store
+        for (const r of data.results) {
+          if (r.share) {
+            addShare({
+              ...r.share,
+              videoId,
+              ownerId: userId,
+              isActive: true,
+              updatedAt: r.share.createdAt,
+              video: { id: videoId, youtubeId: '', title: '', thumbnailUrl: '' },
+              owner: { id: userId, name: '', email: '' },
+            })
+          }
+        }
+        setBatchResult(data.summary)
+      }
+
+      // Clear input
+      setEmailChips([])
+      setInputValue('')
       setPermission('view')
+      // Reload to get fresh list
+      await loadShares()
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Failed to invite'
       setError(message)
@@ -185,36 +310,82 @@ export function ShareDialog({ videoId, open, onClose }: ShareDialogProps) {
         <div className="p-6 space-y-5 max-h-[70vh] overflow-y-auto">
           {/* Invite form */}
           <div className="space-y-3">
-            <label className="block text-xs font-medium text-foreground">Invite by email</label>
-            <div className="flex gap-2">
-              <div className="relative flex-1">
-                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
-                <input
-                  ref={inputRef}
-                  type="email"
-                  value={email}
-                  onChange={(e) => { setEmail(e.target.value); setError('') }}
-                  onKeyDown={(e) => e.key === 'Enter' && handleInvite()}
-                  placeholder="collaborator@example.com"
-                  className="w-full pl-9 pr-3 py-2.5 text-sm rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white dark:bg-slate-950/50 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
-                />
-              </div>
-              <button
-                onClick={handleInvite}
-                disabled={inviteLoading || !email.trim()}
-                className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 text-white text-sm font-medium shadow-lg shadow-violet-500/25 hover:shadow-violet-500/40 transition-all disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.98] flex items-center gap-1.5"
-              >
-                {inviteLoading ? (
-                  <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                ) : (
-                  <Plus className="w-4 h-4" />
-                )}
-                <span className="hidden sm:inline">Invite</span>
-              </button>
+            <div className="flex items-center justify-between">
+              <label className="block text-xs font-medium text-foreground">Invite by email</label>
+              {emailChips.length > 0 && (
+                <span className="text-[10px] text-muted-foreground">
+                  {emailChips.length} recipient{emailChips.length !== 1 ? 's' : ''}
+                </span>
+              )}
             </div>
 
+            {/* Email input with chips */}
+            <div
+              className={cn(
+                'flex flex-wrap items-center gap-1.5 p-2 rounded-xl border transition-all min-h-[44px]',
+                'bg-white dark:bg-slate-950/50',
+                invalidChips.length > 0
+                  ? 'border-red-300 dark:border-red-700 focus-within:ring-2 focus-within:ring-red-400'
+                  : 'border-violet-100 dark:border-violet-800/30 focus-within:ring-2 focus-within:ring-violet-500 focus-within:border-transparent'
+              )}
+              onClick={() => inputRef.current?.focus()}
+            >
+              <Mail className="w-3.5 h-3.5 text-muted-foreground ml-1 flex-shrink-0" />
+
+              {/* Chips */}
+              <AnimatePresence mode="popLayout">
+                {emailChips.map((email) => {
+                  const isValid = EMAIL_RE.test(email)
+                  return (
+                    <motion.span
+                      key={email}
+                      initial={{ opacity: 0, scale: 0.8 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.8 }}
+                      className={cn(
+                        'inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-lg text-xs font-medium border transition-colors',
+                        isValid
+                          ? 'bg-violet-100 dark:bg-violet-900/40 text-violet-700 dark:text-violet-300 border-violet-200 dark:border-violet-700'
+                          : 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300 border-red-300 dark:border-red-700'
+                      )}
+                    >
+                      <span className="max-w-[160px] truncate">{email}</span>
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); removeChip(email) }}
+                        className="p-0.5 rounded hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </motion.span>
+                  )
+                })}
+              </AnimatePresence>
+
+              {/* Text input */}
+              <input
+                ref={inputRef}
+                type="text"
+                value={inputValue}
+                onChange={(e) => { setInputValue(e.target.value); setError('') }}
+                onKeyDown={handleKeyDown}
+                onPaste={handlePaste}
+                onBlur={handleBlur}
+                placeholder={emailChips.length === 0 ? 'Type or paste emails (comma, space, or newline separated)' : 'Add more...'}
+                className="flex-1 min-w-[120px] py-1 px-1 text-sm bg-transparent focus:outline-none placeholder:text-muted-foreground/50"
+              />
+            </div>
+
+            {/* Hint when multiple emails pasted */}
+            {emailChips.length > 1 && (
+              <p className="text-[10px] text-muted-foreground flex items-center gap-1">
+                <Users className="w-3 h-3" />
+                Press Enter or click Invite to share with all {emailChips.length} recipients
+              </p>
+            )}
+
             {/* Permission selector */}
-            <div className="flex gap-2">
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setPermission('view')}
@@ -241,11 +412,79 @@ export function ShareDialog({ videoId, open, onClose }: ShareDialogProps) {
                 <Pencil className="w-3 h-3" />
                 Can Edit
               </button>
+
+              {/* Invite button */}
+              <button
+                onClick={handleInvite}
+                disabled={inviteLoading || (emailChips.length === 0 && !inputValue.trim()) || invalidChips.length > 0}
+                className={cn(
+                  'ml-auto px-4 py-1.5 rounded-lg text-xs font-medium shadow-lg transition-all flex items-center gap-1.5',
+                  emailChips.length > 0
+                    ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-violet-500/25 hover:shadow-violet-500/40'
+                    : 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-violet-500/25 hover:shadow-violet-500/40',
+                  'disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.98]'
+                )}
+              >
+                {inviteLoading ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    {emailChips.length > 1 ? 'Inviting...' : 'Inviting...'}
+                  </>
+                ) : emailChips.length > 1 ? (
+                  <>
+                    <UserPlus className="w-3.5 h-3.5" />
+                    Invite {emailChips.length}
+                  </>
+                ) : (
+                  <>
+                    <Plus className="w-3.5 h-3.5" />
+                    Invite
+                  </>
+                )}
+              </button>
             </div>
 
-            {error && (
-              <p className="text-xs text-red-500">{error}</p>
-            )}
+            {/* Error */}
+            <AnimatePresence>
+              {error && (
+                <motion.div
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
+                  className="flex items-center gap-1.5 text-xs text-red-500"
+                >
+                  <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
+                  {error}
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            {/* Batch result summary */}
+            <AnimatePresence>
+              {batchResult && (
+                <motion.div
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
+                  className="flex items-center gap-2 p-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800/30"
+                >
+                  <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
+                  <div className="text-[11px] text-emerald-700 dark:text-emerald-300">
+                    <span className="font-medium">{batchResult.created} invited</span>
+                    {batchResult.updated > 0 && (
+                      <span className="ml-1.5">
+                        &middot; {batchResult.updated} permission{batchResult.updated !== 1 ? 's' : ''} updated
+                      </span>
+                    )}
+                    {batchResult.skipped > 0 && (
+                      <span className="ml-1.5 text-emerald-500 dark:text-emerald-400">
+                        &middot; {batchResult.skipped} already shared
+                      </span>
+                    )}
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
 
           {/* Shares list */}
@@ -266,7 +505,7 @@ export function ShareDialog({ videoId, open, onClose }: ShareDialogProps) {
               <Users className="w-8 h-8 text-violet-300 mx-auto mb-2" />
               <p className="text-xs text-muted-foreground">No collaborators yet</p>
               <p className="text-[10px] text-muted-foreground mt-1">
-                Invite someone by email to get started
+                Paste multiple emails at once to invite a group
               </p>
             </div>
           ) : (
@@ -363,6 +602,7 @@ export function ShareDialog({ videoId, open, onClose }: ShareDialogProps) {
             <div className="text-[10px] text-muted-foreground leading-relaxed">
               <strong className="text-foreground">View</strong> permission lets collaborators see and comment on annotations.
               <strong className="text-foreground"> Edit</strong> permission also allows adding, modifying, and deleting annotations.
+              Paste multiple emails separated by commas, spaces, or newlines to invite a group at once.
             </div>
           </div>
         </div>
