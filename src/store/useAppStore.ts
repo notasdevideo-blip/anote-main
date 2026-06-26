@@ -101,6 +101,29 @@ export interface WorkspaceMember {
   user?: { id: string; name: string; email: string }
 }
 
+export interface AnnotationPlaylistItem {
+  id: string
+  annotationPlaylistId: string
+  annotationId: string
+  sortOrder: number
+  createdAt: string
+  annotation: Annotation & {
+    video: { id: string; youtubeId: string; youtubeUrl?: string; title: string; thumbnailUrl: string }
+    user: { id: string; name: string }
+  }
+}
+
+export interface AnnotationPlaylist {
+  id: string
+  name: string
+  description: string
+  userId: string
+  createdAt: string
+  updatedAt: string
+  _count?: { items: number }
+  items?: AnnotationPlaylistItem[]
+}
+
 export interface UserProfile {
   id: string
   email: string
@@ -157,6 +180,17 @@ interface AppState {
   workspaceVideos: VideoWithCounts[]
   setWorkspaceVideos: (videos: VideoWithCounts[]) => void
 
+  // Annotation playlist state
+  annotationPlaylists: AnnotationPlaylist[]
+  setAnnotationPlaylists: (playlists: AnnotationPlaylist[]) => void
+  addAnnotationPlaylist: (playlist: AnnotationPlaylist) => void
+  updateAnnotationPlaylist: (id: string, data: Partial<AnnotationPlaylist>) => void
+  removeAnnotationPlaylist: (id: string) => void
+  currentAnnotationPlaylist: AnnotationPlaylist | null
+  setCurrentAnnotationPlaylist: (playlist: AnnotationPlaylist | null) => void
+  annotationPlaylistIndex: number
+  setAnnotationPlaylistIndex: (index: number) => void
+
   // Playlist state
   playlists: Playlist[]
   setPlaylists: (playlists: Playlist[]) => void
@@ -169,6 +203,9 @@ interface AppState {
   setPlaylistVideoIndex: (index: number) => void
 
   sidebarOpen: boolean
+  // Add-to-playlist popover state
+  addToPlaylistAnnotationId: string | null
+  setAddToPlaylistAnnotationId: (id: string | null) => void
   setSidebarOpen: (open: boolean) => void
 }
 
@@ -264,6 +301,29 @@ export const useAppStore = create<AppState>((set) => ({
   playlistVideoIndex: 0,
   setPlaylistVideoIndex: (index) => set({ playlistVideoIndex: index }),
 
+  annotationPlaylists: [],
+  setAnnotationPlaylists: (annotationPlaylists) => set({ annotationPlaylists }),
+  addAnnotationPlaylist: (playlist) =>
+    set((state) => ({ annotationPlaylists: [playlist, ...state.annotationPlaylists] })),
+  updateAnnotationPlaylist: (id, data) =>
+    set((state) => ({
+      annotationPlaylists: state.annotationPlaylists.map((p) => (p.id === id ? { ...p, ...data } : p)),
+      currentAnnotationPlaylist: state.currentAnnotationPlaylist?.id === id
+        ? { ...state.currentAnnotationPlaylist, ...data }
+        : state.currentAnnotationPlaylist,
+    })),
+  removeAnnotationPlaylist: (id) =>
+    set((state) => ({
+      annotationPlaylists: state.annotationPlaylists.filter((p) => p.id !== id),
+      currentAnnotationPlaylist: state.currentAnnotationPlaylist?.id === id ? null : state.currentAnnotationPlaylist,
+    })),
+  currentAnnotationPlaylist: null,
+  setCurrentAnnotationPlaylist: (playlist) => set({ currentAnnotationPlaylist: playlist }),
+  annotationPlaylistIndex: 0,
+  setAnnotationPlaylistIndex: (index) => set({ annotationPlaylistIndex: index }),
+
   sidebarOpen: true,
   setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
+  addToPlaylistAnnotationId: null,
+  setAddToPlaylistAnnotationId: (id) => set({ addToPlaylistAnnotationId: id }),
 }))

@@ -23,7 +23,8 @@ model User {
   sharesReceived  VideoShare[] @relation("SharedWith")
   ownedWorkspaces Workspace[]  @relation("WorkspaceOwner")
   memberships     WorkspaceMember[]
-  playlists       Playlist[]
+  playlists           Playlist[]
+  annotationPlaylists  AnnotationPlaylist[]
 }
 
 model Video {
@@ -71,9 +72,10 @@ model Annotation {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  video    Video     @relation(fields: [videoId], references: [id])
-  user     User      @relation(fields: [userId], references: [id])
-  comments Comment[]
+  video                  Video                   @relation(fields: [videoId], references: [id])
+  user                   User                    @relation(fields: [userId], references: [id])
+  comments               Comment[]
+  annotationPlaylistItems AnnotationPlaylistItem[]
 }
 
 model Comment {
@@ -128,6 +130,7 @@ model Playlist {
 
   user   User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   items  PlaylistVideo[]
+  annotationPlaylists AnnotationPlaylist[]
 }
 
 model PlaylistVideo {
@@ -141,4 +144,31 @@ model PlaylistVideo {
   video    Video    @relation(fields: [videoId], references: [id], onDelete: Cascade)
 
   @@unique([playlistId, videoId])
+}
+
+model AnnotationPlaylist {
+  id          String   @id @default(cuid())
+  name        String
+  description String   @default("")
+  userId      String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user       User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items      AnnotationPlaylistItem[]
+  playlist   Playlist?               @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+  playlistId String?
+}
+
+model AnnotationPlaylistItem {
+  id                String   @id @default(cuid())
+  annotationPlaylistId String
+  annotationId      String
+  sortOrder         Int      @default(0)
+  createdAt         DateTime @default(now())
+
+  annotationPlaylist AnnotationPlaylist @relation(fields: [annotationPlaylistId], references: [id], onDelete: Cascade)
+  annotation        Annotation         @relation(fields: [annotationId], references: [id], onDelete: Cascade)
+
+  @@unique([annotationPlaylistId, annotationId])
 }

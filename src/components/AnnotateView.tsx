@@ -27,6 +27,7 @@ import { AnnotationTimeline } from '@/components/AnnotationTimeline'
 import { AnnotationItem } from '@/components/AnnotationItem'
 import { ShareDialog } from '@/components/ShareDialog'
 import { PlaylistBar } from '@/components/PlaylistBar'
+import { AnnotationPlaylistBar } from '@/components/AnnotationPlaylistBar'
 import { DocumentView } from '@/components/DocumentView'
 import { cn } from '@/lib/utils'
 import { TimeRangeInput, parseTimeLabel } from '@/components/TimeRangeInput'
@@ -46,6 +47,10 @@ export function AnnotateView() {
     currentPlaylist,
     setCurrentPlaylist,
     setPlaylistVideoIndex,
+    currentAnnotationPlaylist,
+    setCurrentAnnotationPlaylist,
+    annotationPlaylistIndex,
+    setAnnotationPlaylistIndex,
   } = useAppStore()
 
   const isReadOnly = sharedVideoPermission === 'view'
@@ -247,8 +252,17 @@ export function AnnotateView() {
     if (currentTime >= activeSegment.endTime - 0.3 && currentTime <= activeSegment.endTime + 0.5) {
       segmentPausedRef.current = true
       pauseVideo()
+      // Auto-advance annotation playlist
+      const apItems = currentAnnotationPlaylist?.items
+      if (apItems && annotationPlaylistIndex < apItems.length - 1) {
+        const nextIdx = annotationPlaylistIndex + 1
+        const goNext = (window as unknown as Record<string, (i: number) => Promise<void>>).__apGoToIndex
+        if (goNext) {
+          setTimeout(() => goNext(nextIdx), 600)
+        }
+      }
     }
-  }, [currentTime, activeSegment, pauseVideo])
+  }, [currentTime, activeSegment, pauseVideo, currentAnnotationPlaylist, annotationPlaylistIndex])
 
   const handleSegmentPlay = useCallback((annotation: Annotation) => {
     const startTime = annotation.timestamp
@@ -269,6 +283,34 @@ export function AnnotateView() {
     segmentPausedRef.current = false
     pauseVideo()
   }, [pauseVideo])
+
+  // Auto-play annotation when annotation playlist index changes
+  const prevApIndexRef = useRef(annotationPlaylistIndex)
+  useEffect(() => {
+    if (prevApIndexRef.current === annotationPlaylistIndex) return
+    prevApIndexRef.current = annotationPlaylistIndex
+
+    const items = currentAnnotationPlaylist?.items
+    if (!items || !currentVideo) return
+    const item = items[annotationPlaylistIndex]
+    if (!item) return
+
+    // Only auto-play if the annotation belongs to the current video
+    if (item.annotation.videoId !== currentVideo.id) return
+
+    const annotation = item.annotation
+    const startTime = annotation.timestamp
+    const endTime = annotation.endTime
+    segmentPausedRef.current = false
+    if (endTime != null && endTime > startTime) {
+      setActiveSegment({ startTime, endTime, annotationId: annotation.id })
+      seekTo(startTime)
+      setTimeout(() => playVideo(), 500)
+    } else {
+      setActiveSegment(null)
+      seekTo(startTime)
+    }
+  }, [annotationPlaylistIndex, currentAnnotationPlaylist, currentVideo, seekTo, playVideo])
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
@@ -367,10 +409,16 @@ export function AnnotateView() {
         </div>
       )}
 
+      {/* Annotation playlist bar */}
+      <AnnotationPlaylistBar />
+
       {/* Back button */}
       <button
         onClick={() => {
-          if (currentPlaylist) {
+          if (currentAnnotationPlaylist) {
+            setCurrentAnnotationPlaylist(null)
+            setAnnotationPlaylistIndex(0)
+          } else if (currentPlaylist) {
             setCurrentPlaylist(null)
             setPlaylistVideoIndex(0)
           } else {
@@ -380,7 +428,7 @@ export function AnnotateView() {
         }}
         className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
       >
-        <ArrowLeft className="w-4 h-4" /> {currentPlaylist ? 'Exit playlist' : 'Back to dashboard'}
+        <ArrowLeft className="w-4 h-4" /> {currentAnnotationPlaylist ? 'Exit annotation playlist' : currentPlaylist ? 'Exit playlist' : 'Back to dashboard'}
       </button>
 
       {/* Video title & action bar — always visible */}

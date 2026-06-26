@@ -2,10 +2,11 @@
 
 import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
-import { Pencil, Trash2, Check, X } from 'lucide-react'
+import { Pencil, Trash2, Check, X, ListPlus } from 'lucide-react'
 import { TimestampBadge } from './TimestampBadge'
 import { parseTimeLabel } from './TimeRangeInput'
 import { CommentThread } from './CommentThread'
+import { AddToPlaylistPopover } from './AddToPlaylistPopover'
 import { cn } from '@/lib/utils'
 
 interface AnnotationItemProps {
@@ -51,6 +52,7 @@ export function AnnotationItem({
   const [editStart, setEditStart] = useState('')
   const [editEnd, setEditEnd] = useState('')
   const [timeError, setTimeError] = useState('')
+  const [showPlaylistPopover, setShowPlaylistPopover] = useState(false)
 
   // Sync local state when props change outside edit mode
   useEffect(() => {
@@ -191,8 +193,23 @@ export function AnnotationItem({
             </>
           )}
         </div>
-        {!editing && !readOnly && (onSave || onDelete) && (
+        {!editing && !readOnly && (
           <div className="flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex gap-1">
+            <div className="relative">
+              <button
+                onClick={() => setShowPlaylistPopover(!showPlaylistPopover)}
+                className="p-1.5 rounded-lg text-muted-foreground hover:text-violet-600 hover:bg-violet-50 dark:hover:bg-violet-900/30 transition-colors"
+                aria-label="Add to playlist"
+              >
+                <ListPlus className="w-3.5 h-3.5" />
+              </button>
+              {showPlaylistPopover && (
+                <AddToPlaylistPopover
+                  annotationId={id}
+                  onClose={() => setShowPlaylistPopover(false)}
+                />
+              )}
+            </div>
             {onSave && (
               <button
                 onClick={startEditing}

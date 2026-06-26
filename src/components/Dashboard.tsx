@@ -7,6 +7,7 @@ import { useAppStore, type VideoWithCounts } from '@/store/useAppStore'
 import { apiFetch, formatTimestamp, timeAgo } from '@/lib/api'
 import { VideoCard } from '@/components/VideoCard'
 import { PlaylistManager } from '@/components/PlaylistManager'
+import { AnnotationPlaylistManager } from '@/components/AnnotationPlaylistManager'
 import { TimestampBadge } from '@/components/TimestampBadge'
 import { cn } from '@/lib/utils'
 
@@ -500,6 +501,9 @@ export function Dashboard() {
 
           {/* Playlists section */}
           <PlaylistManager videos={videos} openVideo={openVideo} />
+
+          {/* Annotation playlists section */}
+          <AnnotationPlaylistManager />
 
           {/* Recent activity */}
           {recentAnnotations.length > 0 && (
