@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   Link,
@@ -92,10 +92,79 @@ export function AnnotateView() {
   const exportMenuRef = useRef<HTMLDivElement>(null)
   const splitContainerRef = useRef<HTMLDivElement>(null)
 
+  // ─── Live annotation sync: which annotation is the video currently at? ───
+  const liveAnnotationId = useMemo(() => {
+    if (currentAnnotations.length === 0) return null
+    // Find the annotation whose time range contains currentTime
+    const match = currentAnnotations.find((a) => {
+      const end = a.endTime ?? a.timestamp + 5
+      return currentTime >= a.timestamp - 0.3 && currentTime <= end + 0.5
+    })
+    // If no range match, find the nearest past annotation (latest one before currentTime)
+    if (!match) {
+      const past = currentAnnotations
+        .filter((a) => a.timestamp <= currentTime + 0.3)
+        .sort((a, b) => b.timestamp - a.timestamp)
+      return past[0]?.id ?? null
+    }
+    return match.id
+  }, [currentAnnotations, currentTime])
+
+  // Auto-scroll annotation list to the live annotation (debounced)
+  const liveScrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const prevLiveIdRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (liveAnnotationId === prevLiveIdRef.current) return
+    prevLiveIdRef.current = liveAnnotationId
+    if (!liveAnnotationId) return
+    // Don't auto-scroll if user is actively playing a segment (they control navigation)
+    if (activeSegment) return
+    if (liveScrollTimerRef.current) clearTimeout(liveScrollTimerRef.current)
+    liveScrollTimerRef.current = setTimeout(() => {
+      const el = listRef.current?.querySelector(`[data-annotation-id="${liveAnnotationId}"]`)
+      if (el) {
+        const container = listRef.current
+        if (!container) return
+        const rect = el.getBoundingClientRect()
+        const containerRect = container.getBoundingClientRect()
+        // Only scroll if the element is outside the visible area
+        if (rect.top < containerRect.top || rect.bottom > containerRect.bottom - 40) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        }
+      }
+    }, 400) // debounce to avoid constant scrolling
+    return () => { if (liveScrollTimerRef.current) clearTimeout(liveScrollTimerRef.current) }
+  }, [liveAnnotationId, activeSegment])
+
   // Imperative commands for NativeVideoPlayer
   const [nativeSeekTo, setNativeSeekTo] = useState<number | null>(null)
   const [nativePlayCmd, setNativePlayCmd] = useState(0)
   const [nativePauseCmd, setNativePauseCmd] = useState(0)
+
+  // ─── Time-synced annotation: which annotation covers the current time ───
+  const timeSyncedAnnotationId = useMemo(() => {
+    if (!playing) return null
+    for (let i = currentAnnotations.length - 1; i >= 0; i--) {
+      const a = currentAnnotations[i]
+      if (currentTime >= a.timestamp - 0.3) {
+        const end = a.endTime ?? a.timestamp + 5
+        if (currentTime <= end + 0.5) return a.id
+      }
+    }
+    return null
+  }, [currentAnnotations, currentTime, playing])
+
+  // Auto-scroll to the time-synced annotation
+  const prevSyncedRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (timeSyncedAnnotationId && timeSyncedAnnotationId !== prevSyncedRef.current) {
+      prevSyncedRef.current = timeSyncedAnnotationId
+      const el = listRef.current?.querySelector(`[data-annotation-id="${timeSyncedAnnotationId}"]`)
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+      }
+    }
+  }, [timeSyncedAnnotationId])
 
   // ─── Resizable split panel ───
   const MIN_VIDEO_PCT = 30
@@ -854,18 +923,20 @@ export function AnnotateView() {
             />
           )}
 
-          {/* Annotation timeline */}
-          <div className="rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white/80 dark:bg-slate-950/40 backdrop-blur-sm p-4">
-            <AnnotationTimeline
-              annotations={currentAnnotations}
-              currentTime={currentTime}
-              duration={videoDuration}
-              onSeek={(time) => { setActiveSegment(null); segmentPausedRef.current = false; seekTo(time) }}
-            />
-          </div>
+          {/* Inline interactive timeline — tight under the player */}
+          {currentAnnotations.length > 0 && (
+            <div className="px-1">
+              <AnnotationTimeline
+                annotations={currentAnnotations}
+                currentTime={currentTime}
+                duration={videoDuration}
+                onSeek={(time) => { setActiveSegment(null); segmentPausedRef.current = false; seekTo(time) }}
+              />
+            </div>
+          )}
 
-          {/* Chapter player */}
-          {chapterViewOpen && (
+          {/* Chapter player (compact) */}
+          {chapterViewOpen && currentAnnotations.length > 0 && (
             <ChapterPlayer
               chapters={currentAnnotations.map((a) => ({
                 id: a.id,
@@ -904,54 +975,6 @@ export function AnnotateView() {
             </div>
           )}
 
-          {/* Add annotation */}
-          {!isReadOnly && (
-          <div className="rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white/80 dark:bg-slate-950/40 backdrop-blur-sm p-4">
-            <div className="flex items-center gap-2 mb-3">
-              <PlusCircle className="w-4 h-4 text-violet-500" />
-              <span className="text-sm font-medium text-foreground">Add Annotation</span>
-              <div className="ml-auto">
-                <CategoryPicker value={newCategory} onChange={setNewCategory} />
-              </div>
-            </div>
-            <div className="mb-3">
-              <TimeRangeInput
-                startTime={newStart}
-                endTime={newEnd}
-                onStartChange={setNewStart}
-                onEndChange={setNewEnd}
-                currentLabel={formatTimestamp(currentTime)}
-              />
-            </div>
-
-            <div className="flex gap-2">
-              <textarea
-                ref={inputRef}
-                value={newAnnotation}
-                onChange={(e) => setNewAnnotation(e.target.value)}
-                onKeyDown={handleKeyDown}
-                placeholder="Type your annotation here... (Cmd+Enter to save)"
-                rows={2}
-                className="flex-1 px-3 py-2.5 text-sm rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white dark:bg-slate-950/50 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent resize-none transition-all"
-              />
-              <div className="flex flex-col gap-2">
-                <button
-                  onClick={handleAddAnnotation}
-                  disabled={saving || !newAnnotation.trim()}
-                  className="p-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-lg shadow-violet-500/25 hover:shadow-violet-500/40 transition-all disabled:opacity-50 disabled:cursor-not-allowed active:scale-95"
-                  aria-label="Add annotation"
-                >
-                  {saving ? (
-                    <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  ) : (
-                    <Send className="w-4 h-4" />
-                  )}
-                </button>
-              </div>
-            </div>
-          </div>
-          )}
-
         </div>
 
         {/* ─── Drag handle (desktop only) ─── */}
@@ -981,14 +1004,25 @@ export function AnnotateView() {
           className="w-full min-w-0 mt-4 lg:mt-0 lg:pl-4"
           style={{ flexBasis: `${100 - splitPct}%` }}
         >
-          <div className="lg:sticky lg:top-20 lg:h-[calc(100vh-14rem)]">
-            <div className="flex items-center gap-2 mb-3">
-              <GripVertical className="w-4 h-4 text-violet-400" />
-              <h3 className="text-sm font-semibold text-foreground">Annotations</h3>
-              <span className="text-xs text-muted-foreground">({currentAnnotations.length})</span>
+          <div className="lg:sticky lg:top-20 lg:h-[calc(100vh-14rem)] flex flex-col">
+            {/* Column header */}
+            <div className="flex items-center justify-between mb-3 flex-shrink-0">
+              <div className="flex items-center gap-2">
+                <GripVertical className="w-4 h-4 text-violet-400" />
+                <h3 className="text-sm font-semibold text-foreground">Annotations</h3>
+                <span className="text-xs text-muted-foreground">({currentAnnotations.length})</span>
+              </div>
+              {/* Live indicator */}
+              {timeSyncedAnnotationId && (
+                <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-violet-50 dark:bg-violet-950/40 border border-violet-200 dark:border-violet-800/30">
+                  <div className="w-1.5 h-1.5 rounded-full bg-violet-500 animate-pulse" />
+                  <span className="text-[10px] font-medium text-violet-600 dark:text-violet-400">LIVE</span>
+                </div>
+              )}
             </div>
 
-            <div ref={listRef} className="space-y-3 lg:max-h-full overflow-y-auto pr-1 scrollbar-thin">
+            {/* Scrollable list */}
+            <div ref={listRef} className="flex-1 min-h-0 space-y-2 overflow-y-auto pr-1 scrollbar-thin">
 
             {/* Active segment banner */}
             {activeSegment && (
@@ -1036,32 +1070,90 @@ export function AnnotateView() {
                 </motion.div>
               ) : (
                 <AnimatePresence>
-                  {currentAnnotations.map((annotation) => (
-                    <div key={annotation.id} data-annotation-id={annotation.id}>
-                    <AnnotationItem
-                      id={annotation.id}
-                      content={annotation.content}
-                      category={annotation.category}
-                      timestamp={annotation.timestamp}
-                      endTime={annotation.endTime}
-                      commentCount={annotation._count?.comments}
-                      videoId={currentVideo.id}
-                      onTimestampClick={() => handleSegmentPlay(annotation)}
-                      className={activeSegment?.annotationId === annotation.id ? 'ring-2 ring-violet-500 rounded-xl' : undefined}
-                      onSave={isReadOnly ? undefined : handleSaveAnnotation}
-                      onTimeChange={isReadOnly ? undefined : handleTimeChange}
-                      onDelete={isReadOnly ? undefined : handleDeleteAnnotation}
-                      readOnly={isReadOnly}
-                      currentTime={currentTime}
-                      contextMenuState={contextMenu}
-                      onContextMenu={handleContextMenu}
-                      onContextMenuClose={closeContextMenu}
-                    />
-                    </div>
-                  ))}
+                  {currentAnnotations.map((annotation) => {
+                    const isTimeSynced = annotation.id === timeSyncedAnnotationId
+                    const isSegmentActive = activeSegment?.annotationId === annotation.id
+                    return (
+                      <motion.div
+                        key={annotation.id}
+                        data-annotation-id={annotation.id}
+                        layout
+                        className={cn(
+                          'rounded-xl transition-all duration-300',
+                          isTimeSynced && !isSegmentActive && 'ring-2 ring-violet-400/60 bg-violet-50/50 dark:bg-violet-950/20',
+                        )}
+                      >
+                        <AnnotationItem
+                          id={annotation.id}
+                          content={annotation.content}
+                          category={annotation.category}
+                          timestamp={annotation.timestamp}
+                          endTime={annotation.endTime}
+                          commentCount={annotation._count?.comments}
+                          videoId={currentVideo.id}
+                          onTimestampClick={() => handleSegmentPlay(annotation)}
+                          className={isSegmentActive ? 'ring-2 ring-violet-500 rounded-xl' : undefined}
+                          onSave={isReadOnly ? undefined : handleSaveAnnotation}
+                          onTimeChange={isReadOnly ? undefined : handleTimeChange}
+                          onDelete={isReadOnly ? undefined : handleDeleteAnnotation}
+                          readOnly={isReadOnly}
+                          currentTime={currentTime}
+                          contextMenuState={contextMenu}
+                          onContextMenu={handleContextMenu}
+                          onContextMenuClose={closeContextMenu}
+                        />
+                      </motion.div>
+                    )
+                  })}
                 </AnimatePresence>
               )}
             </div>
+
+            {/* ─── Add annotation form (sticky bottom) ─── */}
+            {!isReadOnly && currentVideo && (
+              <div className="flex-shrink-0 mt-3 pt-3 border-t border-violet-100 dark:border-violet-800/20">
+                <div className="rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white/80 dark:bg-slate-950/40 backdrop-blur-sm p-3 space-y-2.5">
+                  <div className="flex items-center gap-2">
+                    <PlusCircle className="w-4 h-4 text-violet-500" />
+                    <span className="text-xs font-medium text-foreground">New annotation</span>
+                    <span className="text-[10px] font-mono text-muted-foreground ml-auto">{formatTimestamp(currentTime)}</span>
+                    <div>
+                      <CategoryPicker value={newCategory} onChange={setNewCategory} />
+                    </div>
+                  </div>
+                  <TimeRangeInput
+                    startTime={newStart}
+                    endTime={newEnd}
+                    onStartChange={setNewStart}
+                    onEndChange={setNewEnd}
+                    currentLabel={formatTimestamp(currentTime)}
+                  />
+                  <div className="flex gap-2">
+                    <textarea
+                      ref={inputRef}
+                      value={newAnnotation}
+                      onChange={(e) => setNewAnnotation(e.target.value)}
+                      onKeyDown={handleKeyDown}
+                      placeholder="Type your annotation... (Cmd+Enter)"
+                      rows={2}
+                      className="flex-1 px-3 py-2 text-sm rounded-lg border border-violet-100 dark:border-violet-800/30 bg-white dark:bg-slate-950/50 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent resize-none transition-all"
+                    />
+                    <button
+                      onClick={handleAddAnnotation}
+                      disabled={saving || !newAnnotation.trim()}
+                      className="p-2.5 rounded-lg bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-lg shadow-violet-500/25 hover:shadow-violet-500/40 transition-all disabled:opacity-50 disabled:cursor-not-allowed active:scale-95 self-end"
+                      aria-label="Add annotation"
+                    >
+                      {saving ? (
+                        <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                      ) : (
+                        <Send className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>
