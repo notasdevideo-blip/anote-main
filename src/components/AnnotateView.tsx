@@ -818,6 +818,12 @@ export function AnnotateView() {
               seekToTime={nativeSeekTo}
               playCommand={nativePlayCmd}
               pauseCommand={nativePauseCmd}
+              annotations={currentAnnotations}
+              activeAnnotationId={activeSegment?.annotationId ?? null}
+              onAnnotationClick={(a) => {
+                const el = listRef.current?.querySelector(`[data-annotation-id="${a.id}"]`)
+                el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+              }}
             />
           ) : (
             <YouTubePlayer
@@ -982,8 +988,8 @@ export function AnnotateView() {
               ) : (
                 <AnimatePresence>
                   {currentAnnotations.map((annotation) => (
+                    <div key={annotation.id} data-annotation-id={annotation.id}>
                     <AnnotationItem
-                      key={annotation.id}
                       id={annotation.id}
                       content={annotation.content}
                       category={annotation.category}
@@ -1002,6 +1008,7 @@ export function AnnotateView() {
                       onContextMenu={handleContextMenu}
                       onContextMenuClose={closeContextMenu}
                     />
+                    </div>
                   ))}
                 </AnimatePresence>
               )}

@@ -458,6 +458,8 @@ export default function SharedVideoPage() {
                   seekToTime={nativeSeekTo}
                   playCommand={nativePlayCmd}
                   pauseCommand={nativePauseCmd}
+                  annotations={annotations}
+                  activeAnnotationId={activeSegment?.annotationId ?? null}
                   className={activeSegment ? 'rounded-t-none' : ''}
                 />
               ) : (

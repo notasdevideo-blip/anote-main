@@ -1,13 +1,25 @@
 'use client'
 
-import { useRef, useEffect, useCallback, useState } from 'react'
+import { useRef, useEffect, useCallback, useState, useMemo } from 'react'
+import { motion, AnimatePresence } from 'framer-motion'
 import {
   Play, Pause, Volume2, VolumeX,
   Maximize, Minimize, SkipBack, SkipForward,
   PictureInPicture2, Loader2, AlertCircle, Gauge,
+  MessageSquare, Clock,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { formatTimestamp } from '@/lib/api'
+import { getCategoryDef } from '@/lib/categories'
+
+/* ─── Types ─── */
+export interface PlayerAnnotation {
+  id: string
+  content: string
+  category?: string | null
+  timestamp: number
+  endTime?: number | null
+}
 
 interface NativeVideoPlayerProps {
   src: string
@@ -15,12 +27,15 @@ interface NativeVideoPlayerProps {
   onDurationChange?: (duration: number) => void
   onPlayStateChange?: (playing: boolean) => void
   className?: string
-  /** Seek to a specific time (imperative, triggered via prop change) */
   seekToTime?: number | null
-  /** Play command (bump to trigger) */
   playCommand?: number
-  /** Pause command (bump to trigger) */
   pauseCommand?: number
+  /** Annotations to show as overlays & seek-bar markers */
+  annotations?: PlayerAnnotation[]
+  /** Currently playing segment annotation ID (from parent) */
+  activeAnnotationId?: string | null
+  /** Fired when user clicks an overlay annotation */
+  onAnnotationClick?: (annotation: PlayerAnnotation) => void
 }
 
 const PLAYBACK_RATES = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]
@@ -34,6 +49,9 @@ export function NativeVideoPlayer({
   seekToTime,
   playCommand,
   pauseCommand,
+  annotations = [],
+  activeAnnotationId,
+  onAnnotationClick,
 }: NativeVideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -243,7 +261,6 @@ export function NativeVideoPlayer({
   // ── Double-click for fullscreen ──
   const handleVideoClick = useCallback(() => {
     if (clickTimerRef.current) {
-      // Double click
       clearTimeout(clickTimerRef.current)
       clickTimerRef.current = null
       toggleFullscreen()
@@ -259,9 +276,7 @@ export function NativeVideoPlayer({
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       const el = containerRef.current
-      // Only handle when player is focused or in fullscreen
       if (!el?.contains(document.activeElement) && !document.fullscreenElement) return
-      // Don't capture when typing in inputs
       if ((e.target as HTMLElement).tagName === 'INPUT' || (e.target as HTMLElement).tagName === 'TEXTAREA') return
 
       switch (e.key) {
@@ -308,7 +323,6 @@ export function NativeVideoPlayer({
           break
         case '<':
           e.preventDefault()
-          // Go to previous rate
           {
             const idx = PLAYBACK_RATES.indexOf(playbackRate)
             const prev = PLAYBACK_RATES[(idx - 1 + PLAYBACK_RATES.length) % PLAYBACK_RATES.length]
@@ -358,6 +372,14 @@ export function NativeVideoPlayer({
     const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width))
     setSeekHover({ pct, time: pct * duration })
   }, [duration])
+
+  // ── Annotation overlay: find which annotation(s) are active at currentTime ──
+  const activeOverlays = useMemo(() => {
+    return annotations.filter((a) => {
+      const end = a.endTime ?? a.timestamp + 5
+      return currentTime >= a.timestamp - 0.3 && currentTime <= end + 0.5
+    })
+  }, [annotations, currentTime])
 
   const progress = duration > 0 ? (currentTime / duration) * 100 : 0
   const bufferedPct = duration > 0 ? (buffered / duration) * 100 : 0
@@ -431,6 +453,78 @@ export function NativeVideoPlayer({
           </div>
         )}
 
+        {/* ─── Annotation overlays ─── */}
+        <AnimatePresence mode="wait">
+          {activeOverlays.length > 0 && !error && (
+            <motion.div
+              key={activeOverlays[0].id}
+              initial={{ opacity: 0, y: 12, scale: 0.95 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 8, scale: 0.97 }}
+              transition={{ duration: 0.25, ease: 'easeOut' }}
+              className={cn(
+                'absolute bottom-16 left-3 right-3 sm:left-4 sm:right-4 sm:bottom-[72px] z-20 pointer-events-auto',
+              )}
+            >
+              <div
+                onClick={() => activeOverlays[0] && onAnnotationClick?.(activeOverlays[0])}
+                className={cn(
+                  'cursor-pointer rounded-xl backdrop-blur-md border p-3 max-h-32 overflow-hidden shadow-xl transition-shadow hover:shadow-2xl',
+                )}
+                style={{
+                  background: 'rgba(0,0,0,0.72)',
+                  borderColor: activeOverlays[0] ? getCategoryDef(activeOverlays[0].category || 'note').dotColor + '60' : 'rgba(255,255,255,0.15)',
+                }}
+              >
+                <div className="flex items-start gap-2.5">
+                  {/* Category icon */}
+                  <span className="text-sm mt-0.5 flex-shrink-0">
+                    {activeOverlays[0] ? getCategoryDef(activeOverlays[0].category || 'note').icon : ''}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 mb-1">
+                      {activeOverlays[0]?.category && (
+                        <span
+                          className="text-[10px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded"
+                          style={{
+                            color: getCategoryDef(activeOverlays[0].category).dotColor,
+                            background: getCategoryDef(activeOverlays[0].category).dotColor + '20',
+                          }}
+                        >
+                          {getCategoryDef(activeOverlays[0].category).shortLabel}
+                        </span>
+                      )}
+                      <span className="text-[10px] font-mono text-white/50">
+                        {formatTimestamp(activeOverlays[0]?.timestamp ?? 0)}
+                      </span>
+                    </div>
+                    <p className="text-xs sm:text-sm text-white/90 leading-relaxed line-clamp-3">
+                      {activeOverlays[0]?.content}
+                    </p>
+                  </div>
+                  {/* Click hint */}
+                  <MessageSquare className="w-3.5 h-3.5 text-white/30 flex-shrink-0 mt-0.5" />
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* ─── Annotation count badge (top-left, when no overlay) ─── */}
+        {annotations.length > 0 && activeOverlays.length === 0 && loaded && !error && (
+          <div
+            className={cn(
+              'absolute top-3 left-3 z-20',
+              showControls || !playing ? 'opacity-100' : 'opacity-0 transition-opacity duration-300',
+            )}
+          >
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-black/50 backdrop-blur-sm text-white/70 text-[11px] font-medium">
+              <MessageSquare className="w-3 h-3" />
+              {annotations.length} annotation{annotations.length !== 1 ? 's' : ''}
+            </div>
+          </div>
+        )}
+
         {/* Controls overlay */}
         <div
           className={cn(
@@ -443,7 +537,7 @@ export function NativeVideoPlayer({
 
           {/* Bottom controls */}
           <div className="relative px-3 pb-3 pt-10 space-y-2">
-            {/* Seek bar */}
+            {/* Seek bar with annotation markers */}
             <div
               className="relative group/seek h-6 flex items-center cursor-pointer"
               onMouseMove={handleSeekBarMove}
@@ -460,6 +554,26 @@ export function NativeVideoPlayer({
                   className="absolute inset-y-0 left-0 bg-violet-500 rounded-full transition-none"
                   style={{ width: `${progress}%` }}
                 />
+                {/* Annotation markers */}
+                {annotations.map((a) => {
+                  const pct = duration > 0 ? (a.timestamp / duration) * 100 : 0
+                  const isActive = a.id === activeAnnotationId
+                  const dotColor = getCategoryDef(a.category || 'note').dotColor
+                  return (
+                    <div
+                      key={a.id}
+                      className={cn(
+                        'absolute top-1/2 -translate-y-1/2 rounded-full transition-all',
+                        isActive ? 'w-2 h-2.5 -ml-1 z-10 ring-1 ring-white/60' : 'w-1.5 h-1.5 -ml-[3px] opacity-60 hover:opacity-100 hover:scale-150',
+                      )}
+                      style={{
+                        left: `${pct}%`,
+                        backgroundColor: dotColor,
+                      }}
+                      title={`${a.category ? getCategoryDef(a.category).shortLabel + ': ' : ''}${a.content.slice(0, 60)}`}
+                    />
+                  )
+                })}
                 {/* Seek hover thumb */}
                 {seekHover && (
                   <div
