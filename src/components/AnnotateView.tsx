@@ -60,6 +60,8 @@ export function AnnotateView() {
   const [exportOpen, setExportOpen] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
   const [currentTime, setCurrentTime] = useState(0)
+  const [activeSegment, setActiveSegment] = useState<{ startTime: number; endTime: number; annotationId: string } | null>(null)
+  const segmentPausedRef = useRef(false)
   const [newStart, setNewStart] = useState('')
   const [newEnd, setNewEnd] = useState('')
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -225,15 +227,48 @@ export function AnnotateView() {
     return () => setSharedVideoPermission(null)
   }, [])
 
-  const seekTo = (time: number) => {
+  const postToPlayer = (func: string, args: unknown[] = []) => {
     const iframe = document.querySelector('iframe')
     if (iframe?.contentWindow) {
       iframe.contentWindow.postMessage(
-        `{"event":"command","func":"seekTo","args":[${time}, true]}`,
+        JSON.stringify({ event: 'command', func, args }),
         '*'
       )
     }
   }
+
+  const seekTo = (time: number) => postToPlayer('seekTo', [time, true])
+  const playVideo = () => postToPlayer('playVideo')
+  const pauseVideo = () => postToPlayer('pauseVideo')
+
+  // Auto-pause at segment end time
+  useEffect(() => {
+    if (!activeSegment || segmentPausedRef.current) return
+    if (currentTime >= activeSegment.endTime - 0.3 && currentTime <= activeSegment.endTime + 0.5) {
+      segmentPausedRef.current = true
+      pauseVideo()
+    }
+  }, [currentTime, activeSegment, pauseVideo])
+
+  const handleSegmentPlay = useCallback((annotation: Annotation) => {
+    const startTime = annotation.timestamp
+    const endTime = annotation.endTime
+    segmentPausedRef.current = false
+    if (endTime != null && endTime > startTime) {
+      setActiveSegment({ startTime, endTime, annotationId: annotation.id })
+      seekTo(startTime)
+      setTimeout(() => playVideo(), 300)
+    } else {
+      setActiveSegment(null)
+      seekTo(startTime)
+    }
+  }, [seekTo, playVideo])
+
+  const stopSegment = useCallback(() => {
+    setActiveSegment(null)
+    segmentPausedRef.current = false
+    pauseVideo()
+  }, [pauseVideo])
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
@@ -491,7 +526,7 @@ export function AnnotateView() {
               annotations={currentAnnotations}
               currentTime={currentTime}
               duration={videoDuration}
-              onSeek={seekTo}
+              onSeek={(time) => { setActiveSegment(null); segmentPausedRef.current = false; seekTo(time) }}
             />
           </div>
 
@@ -587,6 +622,27 @@ export function AnnotateView() {
             </div>
 
             <div ref={listRef} className="space-y-3 lg:max-h-full overflow-y-auto pr-1 scrollbar-thin">
+
+            {/* Active segment banner */}
+            {activeSegment && (
+              <motion.div
+                initial={{ opacity: 0, y: -4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                className="flex items-center gap-2 px-3 py-2 rounded-lg bg-violet-100 dark:bg-violet-900/40 border border-violet-200 dark:border-violet-700/50"
+              >
+                <div className="w-2 h-2 rounded-full bg-violet-500 animate-pulse" />
+                <span className="text-xs font-medium text-violet-700 dark:text-violet-300">
+                  Playing segment
+                </span>
+                <button
+                  onClick={stopSegment}
+                  className="ml-auto inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-md bg-violet-200 dark:bg-violet-800/60 text-violet-700 dark:text-violet-300 hover:bg-violet-300 dark:hover:bg-violet-700 transition-colors"
+                >
+                  Stop
+                </button>
+              </motion.div>
+            )}
               {videoLoading ? (
                 <>
                   {[1, 2, 3].map((i) => (
@@ -621,7 +677,8 @@ export function AnnotateView() {
                       timestamp={annotation.timestamp}
                       endTime={annotation.endTime}
                       commentCount={annotation._count?.comments}
-                      onTimestampClick={() => seekTo(annotation.timestamp)}
+                      onTimestampClick={() => handleSegmentPlay(annotation)}
+                      className={activeSegment?.annotationId === annotation.id ? 'ring-2 ring-violet-500 rounded-xl' : undefined}
                       onSave={isReadOnly ? undefined : handleSaveAnnotation}
                       onTimeChange={isReadOnly ? undefined : handleTimeChange}
                       onDelete={isReadOnly ? undefined : handleDeleteAnnotation}
