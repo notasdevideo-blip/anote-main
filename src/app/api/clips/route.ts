@@ -2,6 +2,34 @@ import { db } from '@/lib/db'
 import { NextRequest, NextResponse } from 'next/server'
 import crypto from 'crypto'
 
+// GET /api/clips — list current user's clips (optionally filtered by videoId)
+export async function GET(req: NextRequest) {
+  const userId = req.headers.get('x-user-id')
+  if (!userId) {
+    return NextResponse.json({ error: 'User ID required' }, { status: 400 })
+  }
+
+  const { searchParams } = new URL(req.url)
+  const videoId = searchParams.get('videoId')
+
+  const where: Record<string, unknown> = { userId }
+  if (videoId) {
+    where.videoId = videoId
+  }
+
+  const clips = await db.clip.findMany({
+    where,
+    orderBy: { createdAt: 'desc' },
+    include: {
+      video: { select: { id: true, youtubeId: true, title: true, thumbnailUrl: true } },
+      user: { select: { id: true, name: true } },
+    },
+  })
+
+  return NextResponse.json(clips)
+}
+
+// POST /api/clips — create a new clip
 export async function POST(req: NextRequest) {
   const userId = req.headers.get('x-user-id')
   if (!userId) {

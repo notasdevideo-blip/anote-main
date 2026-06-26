@@ -18,6 +18,7 @@ import {
   Users,
   Monitor,
   BookOpen,
+  Film,
 } from 'lucide-react'
 import { useAppStore, type VideoWithCounts, type Annotation } from '@/store/useAppStore'
 import { apiFetch, extractYouTubeId, formatTimestamp } from '@/lib/api'
@@ -31,6 +32,8 @@ import { AnnotationPlaylistBar } from '@/components/AnnotationPlaylistBar'
 import { DocumentView } from '@/components/DocumentView'
 import { cn } from '@/lib/utils'
 import { TimeRangeInput, parseTimeLabel } from '@/components/TimeRangeInput'
+import { ClipDialog } from '@/components/ClipDialog'
+import { ClipsPanel } from '@/components/ClipsPanel'
 
 export function AnnotateView() {
   const {
@@ -64,6 +67,8 @@ export function AnnotateView() {
   const [videoDuration, setVideoDuration] = useState(0)
   const [exportOpen, setExportOpen] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
+  const [clipDialogOpen, setClipDialogOpen] = useState(false)
+  const [clipsPanelOpen, setClipsPanelOpen] = useState(false)
   const [currentTime, setCurrentTime] = useState(0)
   const [activeSegment, setActiveSegment] = useState<{ startTime: number; endTime: number; annotationId: string } | null>(null)
   const segmentPausedRef = useRef(false)
@@ -532,6 +537,27 @@ export function AnnotateView() {
             </AnimatePresence>
           </div>
           )}
+          {/* Clips buttons (hide in document mode) */}
+          {!documentMode && (
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={() => setClipDialogOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border border-violet-100 dark:border-violet-800/30 text-violet-700 dark:text-violet-300 bg-violet-50 dark:bg-violet-900/20 hover:bg-violet-100 dark:hover:bg-violet-900/40 transition-colors"
+              title="Create an independent clip from this video"
+            >
+              <Film className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Clip</span>
+            </button>
+            <button
+              onClick={() => setClipsPanelOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border border-violet-100 dark:border-violet-800/30 text-violet-700 dark:text-violet-300 bg-violet-50 dark:bg-violet-900/20 hover:bg-violet-100 dark:hover:bg-violet-900/40 transition-colors"
+              title="View my clips"
+            >
+              <Film className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">My Clips</span>
+            </button>
+          </div>
+          )}
         </div>
       </div>
 
@@ -540,6 +566,29 @@ export function AnnotateView() {
         videoId={currentVideo.id}
         open={shareOpen}
         onClose={() => setShareOpen(false)}
+      />
+
+      {/* Clip creation dialog */}
+      <ClipDialog
+        open={clipDialogOpen}
+        onClose={() => setClipDialogOpen(false)}
+        videoId={currentVideo.id}
+        defaultStart={currentTime}
+        defaultEnd={undefined}
+        defaultTitle=""
+        defaultContent=""
+        onClipCreated={() => {
+          setClipDialogOpen(false)
+          setClipsPanelOpen(true)
+        }}
+      />
+
+      {/* Clips panel */}
+      <ClipsPanel
+        open={clipsPanelOpen}
+        onClose={() => setClipsPanelOpen(false)}
+        videoId={currentVideo.id}
+        onCreateNew={() => setClipDialogOpen(true)}
       />
 
       {/* Document mode: full-screen reading view */}
