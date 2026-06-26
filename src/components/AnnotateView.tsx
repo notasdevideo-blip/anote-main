@@ -725,6 +725,7 @@ export function AnnotateView() {
                       timestamp={annotation.timestamp}
                       endTime={annotation.endTime}
                       commentCount={annotation._count?.comments}
+                      videoId={currentVideo.id}
                       onTimestampClick={() => handleSegmentPlay(annotation)}
                       className={activeSegment?.annotationId === annotation.id ? 'ring-2 ring-violet-500 rounded-xl' : undefined}
                       onSave={isReadOnly ? undefined : handleSaveAnnotation}

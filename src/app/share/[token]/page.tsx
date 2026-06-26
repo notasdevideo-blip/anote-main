@@ -585,6 +585,7 @@ export default function SharedVideoPage() {
                             timestamp={annotation.timestamp}
                             endTime={annotation.endTime}
                             commentCount={annotation._count?.comments}
+                            videoId={video.id}
                             onTimestampClick={() => handleSegmentPlay(annotation)}
                             onSave={canEdit ? handleSaveAnnotation : undefined}
                             onTimeChange={canEdit ? handleTimeChange : undefined}

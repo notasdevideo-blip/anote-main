@@ -1,0 +1,598 @@
+     1→'use client'
+     2→
+     3→import { useState, useEffect, useCallback, useRef } from 'react'
+     4→import { motion, AnimatePresence } from 'framer-motion'
+     5→import { Plus, Search, PlayCircle, TrendingUp, Sparkles, Users, Eye, Pencil, ExternalLink, FileText, X, Loader2 } from 'lucide-react'
+     6→import { useAppStore, type VideoWithCounts } from '@/store/useAppStore'
+     7→import { apiFetch, formatTimestamp, timeAgo } from '@/lib/api'
+     8→import { VideoCard } from '@/components/VideoCard'
+     9→import { PlaylistManager } from '@/components/PlaylistManager'
+    10→import { AnnotationPlaylistManager } from '@/components/AnnotationPlaylistManager'
+    11→import { TimestampBadge } from '@/components/TimestampBadge'
+    12→import { cn } from '@/lib/utils'
+    13→
+    14→/* ─── Highlight matching text ─── */
+    15→function HighlightText({ text, query }: { text: string; query: string }) {
+    16→  if (!query.trim()) return <>{text}</>
+    17→  const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    18→  const regex = new RegExp(`(${escaped})`, 'gi')
+    19→  const parts = text.split(regex)
+    20→  return (
+    21→    <>
+    22→      {parts.map((part, i) =>
+    23→        regex.test(part) ? (
+    24→          <mark key={i} className="bg-amber-200/80 dark:bg-amber-500/30 text-inherit rounded-sm px-0.5">
+    25→            {part}
+    26→          </mark>
+    27→        ) : (
+    28→          <span key={i}>{part}</span>
+    29→        )
+    30→      )}
+    31→    </>
+    32→  )
+    33→}
+    34→
+    35→/* ─── Types ─── */
+    36→interface SharedVideoItem {
+    37→  id: string
+    38→  token: string
+    39→  videoId: string
+    40→  ownerId: string
+    41→  sharedWithEmail: string
+    42→  permission: 'view' | 'edit'
+    43→  isActive: boolean
+    44→  createdAt: string
+    45→  video: {
+    46→    id: string
+    47→    youtubeUrl: string
+    48→    youtubeId: string
+    49→    title: string
+    50→    thumbnailUrl: string
+    51→    _count: { annotations: number }
+    52→    user: { id: string; name: string }
+    53→  }
+    54→  owner: { id: string; name: string; email: string }
+    55→}
+    56→
+    57→interface SearchVideo {
+    58→  id: string
+    59→  youtubeUrl: string
+    60→  youtubeId: string
+    61→  title: string
+    62→  thumbnailUrl: string
+    63→  _count: { annotations: number }
+    64→}
+    65→
+    66→interface SearchAnnotation {
+    67→  id: string
+    68→  content: string
+    69→  timestamp: number
+    70→  createdAt: string
+    71→  video: { id: string; title: string; youtubeId: string; thumbnailUrl: string }
+    72→}
+    73→
+    74→/* ─── Dashboard ─── */
+    75→export function Dashboard() {
+    76→  const { videos, setVideos, setView, setCurrentVideo, setCurrentAnnotations, userId } = useAppStore()
+    77→  const [loading, setLoading] = useState(true)
+    78→  const [search, setSearch] = useState('')
+    79→  const [searchResults, setSearchResults] = useState<{ videos: SearchVideo[]; annotations: SearchAnnotation[] } | null>(null)
+    80→  const [searchLoading, setSearchLoading] = useState(false)
+    81→  const [sharedVideos, setSharedVideos] = useState<SharedVideoItem[]>([])
+    82→  const [sharedLoading, setSharedLoading] = useState(true)
+    83→  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+    84→
+    85→  const isSearching = search.trim().length >= 2
+    86→
+    87→  const fetchVideos = useCallback(async () => {
+    88→    if (!userId) return
+    89→    try {
+    90→      setLoading(true)
+    91→      const data = await apiFetch('/api/videos')
+    92→      setVideos(data)
+    93→    } catch (err) {
+    94→      console.error(err)
+    95→    } finally {
+    96→      setLoading(false)
+    97→    }
+    98→  }, [userId, setVideos])
+    99→
+   100→  const fetchShared = useCallback(async () => {
+   101→    if (!userId) return
+   102→    try {
+   103→      setSharedLoading(true)
+   104→      const data = await apiFetch('/api/shared')
+   105→      setSharedVideos(data)
+   106→    } catch (err) {
+   107→      console.error(err)
+   108→    } finally {
+   109→      setSharedLoading(false)
+   110→    }
+   111→  }, [userId])
+   112→
+   113→  useEffect(() => {
+   114→    fetchVideos()
+   115→    fetchShared()
+   116→  }, [fetchVideos, fetchShared])
+   117→
+   118→  /* Debounced search */
+   119→  useEffect(() => {
+   120→    if (debounceRef.current) clearTimeout(debounceRef.current)
+   121→
+   122→    if (!isSearching) {
+   123→      setSearchResults(null)
+   124→      setSearchLoading(false)
+   125→      return
+   126→    }
+   127→
+   128→    setSearchLoading(true)
+   129→    debounceRef.current = setTimeout(async () => {
+   130→      try {
+   131→        const data = await apiFetch(`/api/search?q=${encodeURIComponent(search.trim())}`)
+   132→        setSearchResults(data)
+   133→      } catch {
+   134→        setSearchResults(null)
+   135→      } finally {
+   136→        setSearchLoading(false)
+   137→      }
+   138→    }, 300)
+   139→
+   140→    return () => {
+   141→      if (debounceRef.current) clearTimeout(debounceRef.current)
+   142→    }
+   143→  }, [search])
+   144→
+   145→  const recentAnnotations = videos
+   146→    .flatMap((v) => (v.annotations || []).map((a) => ({ ...a, videoTitle: v.title, youtubeId: v.youtubeId })))
+   147→    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+   148→    .slice(0, 5)
+   149→
+   150→  const handleDelete = async (id: string) => {
+   151→    if (!confirm('Delete this video and all its annotations?')) return
+   152→    try {
+   153→      await apiFetch(`/api/videos/${id}`, { method: 'DELETE' })
+   154→      setVideos(videos.filter((v) => v.id !== id))
+   155→    } catch (err) {
+   156→      console.error(err)
+   157→    }
+   158→  }
+   159→
+   160→  const openVideo = (video: VideoWithCounts) => {
+   161→    setCurrentVideo(video)
+   162→    setView('annotate')
+   163→  }
+   164→
+   165→  const openAnnotation = async (annotation: SearchAnnotation) => {
+   166→    try {
+   167→      const video = await apiFetch(`/api/videos/${annotation.video.id}`)
+   168→      const annotations = await apiFetch(`/api/videos/${annotation.video.id}/annotations`)
+   169→
+   170→      const videoObj: VideoWithCounts = {
+   171→        id: video.id,
+   172→        youtubeUrl: video.youtubeUrl,
+   173→        youtubeId: video.youtubeId,
+   174→        title: video.title,
+   175→        thumbnailUrl: video.thumbnailUrl,
+   176→        userId: video.userId || '',
+   177→        createdAt: video.createdAt,
+   178→        updatedAt: video.updatedAt || video.createdAt,
+   179→        _count: { annotations: annotations.length },
+   180→      }
+   181→
+   182→      useAppStore.getState().setCurrentVideo(videoObj)
+   183→      useAppStore.getState().setCurrentAnnotations(annotations)
+   184→      setView('annotate')
+   185→    } catch (err) {
+   186→      console.error('Failed to open annotation:', err)
+   187→    }
+   188→  }
+   189→
+   190→  const openSharedVideo = async (share: SharedVideoItem) => {
+   191→    if (!userId) return
+   192→    try {
+   193→      const data = await apiFetch(`/api/shares/${share.token}`)
+   194→      const { video, share: shareInfo } = data
+   195→
+   196→      const videoObj: VideoWithCounts = {
+   197→        id: video.id,
+   198→        youtubeUrl: video.youtubeUrl,
+   199→        youtubeId: video.youtubeId,
+   200→        title: video.title,
+   201→        thumbnailUrl: video.thumbnailUrl,
+   202→        userId: video.userId || '',
+   203→        createdAt: video.createdAt,
+   204→        updatedAt: video.createdAt,
+   205→        _count: { annotations: video.annotations?.length || 0 },
+   206→      }
+   207→
+   208→      useAppStore.getState().setCurrentVideo(videoObj)
+   209→      useAppStore.getState().setCurrentAnnotations(video.annotations || [])
+   210→      useAppStore.getState().setSharedVideoPermission(shareInfo.effectivePermission)
+   211→      setView('annotate')
+   212→    } catch (err) {
+   213→      console.error('Failed to open shared video:', err)
+   214→    }
+   215→  }
+   216→
+   217→  const clearSearch = () => {
+   218→    setSearch('')
+   219→    setSearchResults(null)
+   220→  }
+   221→
+   222→  const totalResults = searchResults
+   223→    ? searchResults.videos.length + searchResults.annotations.length
+   224→    : 0
+   225→
+   226→  return (
+   227→    <div className="space-y-8">
+   228→      {/* Header */}
+   229→      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+   230→        <div>
+   231→          <h1 className="text-2xl md:text-3xl font-bold text-foreground">
+   232→            Your Library
+   233→          </h1>
+   234→          <p className="text-sm text-muted-foreground mt-1">
+   235→            {videos.length} video{videos.length !== 1 ? 's' : ''} annotated and counting
+   236→          </p>
+   237→        </div>
+   238→        <button
+   239→          onClick={() => {
+   240→            setCurrentVideo(null)
+   241→            setView('annotate')
+   242→          }}
+   243→          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 text-white text-sm font-medium shadow-lg shadow-violet-500/25 hover:shadow-violet-500/40 hover:from-violet-700 hover:to-purple-700 transition-all duration-200 active:scale-[0.98]"
+   244→        >
+   245→          <Plus className="w-4 h-4" />
+   246→          New Annotation
+   247→        </button>
+   248→      </div>
+   249→
+   250→      {/* Search bar */}
+   251→      <div className="relative group">
+   252→        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+   253→        <input
+   254→          type="text"
+   255→          placeholder="Search videos and annotations..."
+   256→          value={search}
+   257→          onChange={(e) => setSearch(e.target.value)}
+   258→          className={cn(
+   259→            'w-full pl-10 pr-4 py-2.5 rounded-xl border bg-white/80 dark:bg-slate-950/50 text-sm backdrop-blur-sm transition-all',
+   260→            isSearching
+   261→              ? 'border-violet-400 dark:border-violet-500 ring-2 ring-violet-500/20'
+   262→              : 'border-violet-100 dark:border-violet-800/30 focus:ring-2 focus:ring-violet-500/20 focus:border-violet-400 dark:focus:border-violet-500'
+   263→          )}
+   264→        />
+   265→        {search && (
+   266→          <button
+   267→            onClick={clearSearch}
+   268→            className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+   269→          >
+   270→            <X className="w-3.5 h-3.5" />
+   271→          </button>
+   272→        )}
+   273→      </div>
+   274→
+   275→      {/* ═══ SEARCH RESULTS MODE ═══ */}
+   276→      {isSearching && (
+   277→        <AnimatePresence mode="wait">
+   278→          {searchLoading ? (
+   279→            <motion.div
+   280→              key="loading"
+   281→              initial={{ opacity: 0, y: 8 }}
+   282→              animate={{ opacity: 1, y: 0 }}
+   283→              exit={{ opacity: 0, y: -8 }}
+   284→              className="flex items-center justify-center gap-2 py-12"
+   285→            >
+   286→              <Loader2 className="w-5 h-5 text-violet-500 animate-spin" />
+   287→              <span className="text-sm text-muted-foreground">Searching...</span>
+   288→            </motion.div>
+   289→          ) : searchResults && totalResults === 0 ? (
+   290→            <motion.div
+   291→              key="empty"
+   292→              initial={{ opacity: 0, scale: 0.95 }}
+   293→              animate={{ opacity: 1, scale: 1 }}
+   294→              exit={{ opacity: 0 }}
+   295→              className="flex flex-col items-center justify-center py-16 text-center"
+   296→            >
+   297→              <div className="w-16 h-16 rounded-2xl bg-violet-100 dark:bg-violet-900/30 flex items-center justify-center mb-4">
+   298→                <Search className="w-8 h-8 text-violet-400" />
+   299→              </div>
+   300→              <h3 className="text-lg font-semibold text-foreground">No results found</h3>
+   301→              <p className="text-sm text-muted-foreground mt-1 max-w-xs">
+   302→                No videos or annotations match &quot;<span className="font-medium text-foreground">{search.trim()}</span>&quot;
+   303→              </p>
+   304→            </motion.div>
+   305→          ) : searchResults ? (
+   306→            <motion.div
+   307→              key="results"
+   308→              initial={{ opacity: 0, y: 8 }}
+   309→              animate={{ opacity: 1, y: 0 }}
+   310→              exit={{ opacity: 0, y: -8 }}
+   311→              className="space-y-8"
+   312→            >
+   313→              {/* Summary line */}
+   314→              <p className="text-xs text-muted-foreground">
+   315→                {totalResults} result{totalResults !== 1 ? 's' : ''} for &quot;<span className="font-medium text-foreground">{search.trim()}</span>&quot;
+   316→              </p>
+   317→
+   318→              {/* Matching videos */}
+   319→              {searchResults.videos.length > 0 && (
+   320→                <div>
+   321→                  <div className="flex items-center gap-2 mb-4">
+   322→                    <Sparkles className="w-4 h-4 text-violet-500" />
+   323→                    <h2 className="text-sm font-semibold text-foreground">
+   324→                      Matching Videos
+   325→                    </h2>
+   326→                    <span className="text-xs text-muted-foreground">({searchResults.videos.length})</span>
+   327→                  </div>
+   328→                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+   329→                    {searchResults.videos.map((sv) => {
+   330→                      const fullVideo = videos.find((v) => v.id === sv.id)
+   331→                      return fullVideo ? (
+   332→                        <VideoCard
+   333→                          key={sv.id}
+   334→                          video={fullVideo}
+   335→                          index={0}
+   336→                          onClick={() => openVideo(fullVideo)}
+   337→                          onDelete={() => handleDelete(fullVideo.id)}
+   338→                        />
+   339→                      ) : (
+   340→                        /* Fallback card for search results not in local state */
+   341→                        <motion.div
+   342→                          key={sv.id}
+   343→                          initial={{ opacity: 0, y: 12 }}
+   344→                          animate={{ opacity: 1, y: 0 }}
+   345→                          className="group rounded-2xl border border-violet-100 dark:border-violet-800/30 bg-white/80 dark:bg-slate-950/40 backdrop-blur-sm overflow-hidden hover:border-violet-300 dark:hover:border-violet-600/50 hover:shadow-lg hover:shadow-violet-500/5 transition-all duration-200 cursor-pointer"
+   346→                          onClick={() => openAnnotation({ id: '', content: '', timestamp: 0, createdAt: '', video: sv })}
+   347→                        >
+   348→                          <div className="relative aspect-video bg-muted overflow-hidden">
+   349→                            {sv.thumbnailUrl ? (
+   350→                              <img src={sv.thumbnailUrl} alt={sv.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+   351→                            ) : (
+   352→                              <div className="w-full h-full flex items-center justify-center"><PlayCircle className="w-10 h-10 text-violet-300" /></div>
+   353→                            )}
+   354→                          </div>
+   355→                          <div className="p-4">
+   356→                            <h3 className="text-sm font-medium text-foreground leading-snug line-clamp-2 mb-2">
+   357→                              <HighlightText text={sv.title} query={search.trim()} />
+   358→                            </h3>
+   359→                            <span className="text-[10px] text-muted-foreground">{sv._count.annotations} notes</span>
+   360→                          </div>
+   361→                        </motion.div>
+   362→                      )
+   363→                    })}
+   364→                  </div>
+   365→                </div>
+   366→              )}
+   367→
+   368→              {/* Matching annotations */}
+   369→              {searchResults.annotations.length > 0 && (
+   370→                <div>
+   371→                  <div className="flex items-center gap-2 mb-4">
+   372→                    <FileText className="w-4 h-4 text-violet-500" />
+   373→                    <h2 className="text-sm font-semibold text-foreground">
+   374→                      Matching Annotations
+   375→                    </h2>
+   376→                    <span className="text-xs text-muted-foreground">({searchResults.annotations.length})</span>
+   377→                  </div>
+   378→                  <div className="space-y-2">
+   379→                    <AnimatePresence>
+   380→                      {searchResults.annotations.map((a, i) => (
+   381→                        <motion.div
+   382→                          key={a.id}
+   383→                          initial={{ opacity: 0, x: -12 }}
+   384→                          animate={{ opacity: 1, x: 0 }}
+   385→                          transition={{ delay: i * 0.03 }}
+   386→                          onClick={() => openAnnotation(a)}
+   387→                          className="flex items-start gap-3 px-4 py-3 rounded-xl bg-white/60 dark:bg-slate-950/40 border border-violet-50 dark:border-violet-800/10 hover:border-violet-200 dark:hover:border-violet-700/40 hover:shadow-sm hover:shadow-violet-500/5 cursor-pointer transition-all group/ann"
+   388→                        >
+   389→                          {/* Thumbnail */}
+   390→                          <div className="w-16 h-9 rounded-lg overflow-hidden flex-shrink-0 bg-muted">
+   391→                            {a.video.thumbnailUrl ? (
+   392→                              <img src={a.video.thumbnailUrl} alt="" className="w-full h-full object-cover" />
+   393→                            ) : (
+   394→                              <div className="w-full h-full flex items-center justify-center"><PlayCircle className="w-4 h-4 text-violet-300" /></div>
+   395→                            )}
+   396→                          </div>
+   397→
+   398→                          {/* Content */}
+   399→                          <div className="flex-1 min-w-0">
+   400→                            <p className="text-sm text-foreground/90 leading-relaxed line-clamp-2">
+   401→                              <HighlightText text={a.content} query={search.trim()} />
+   402→                            </p>
+   403→                            <div className="flex items-center gap-2 mt-1.5">
+   404→                              <TimestampBadge seconds={a.timestamp} />
+   405→                              <span className="text-[11px] text-muted-foreground truncate">
+   406→                                <HighlightText text={a.video.title} query={search.trim()} />
+   407→                              </span>
+   408→                            </div>
+   409→                          </div>
+   410→
+   411→                          {/* Time ago */}
+   412→                          <span className="text-[10px] text-muted-foreground/60 flex-shrink-0 mt-0.5">
+   413→                            {timeAgo(a.createdAt)}
+   414→                          </span>
+   415→                        </motion.div>
+   416→                      ))}
+   417→                    </AnimatePresence>
+   418→                  </div>
+   419→                </div>
+   420→              )}
+   421→            </motion.div>
+   422→          ) : null}
+   423→        </AnimatePresence>
+   424→      )}
+   425→
+   426→      {/* ═══ DEFAULT MODE (no active search) ═══ */}
+   427→      {!isSearching && (
+   428→        <>
+   429→          {/* Shared with me section */}
+   430→          {!sharedLoading && sharedVideos.length > 0 && (
+   431→            <div>
+   432→              <div className="flex items-center gap-2 mb-4">
+   433→                <Users className="w-4 h-4 text-violet-500" />
+   434→                <h2 className="text-sm font-semibold text-foreground">Shared with Me</h2>
+   435→                <span className="text-xs text-muted-foreground">({sharedVideos.length})</span>
+   436→              </div>
+   437→              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+   438→                <AnimatePresence>
+   439→                  {sharedVideos.map((share, i) => (
+   440→                    <motion.div
+   441→                      key={share.id}
+   442→                      initial={{ opacity: 0, y: 12 }}
+   443→                      animate={{ opacity: 1, y: 0 }}
+   444→                      transition={{ delay: i * 0.05 }}
+   445→                      className="group rounded-2xl border border-violet-100 dark:border-violet-800/30 bg-white/80 dark:bg-slate-950/40 backdrop-blur-sm overflow-hidden hover:border-violet-300 dark:hover:border-violet-600/50 hover:shadow-lg hover:shadow-violet-500/5 transition-all duration-200 cursor-pointer"
+   446→                      onClick={() => openSharedVideo(share)}
+   447→                    >
+   448→                      <div className="relative aspect-video bg-muted overflow-hidden">
+   449→                        {share.video.thumbnailUrl ? (
+   450→                          <img
+   451→                            src={share.video.thumbnailUrl}
+   452→                            alt={share.video.title}
+   453→                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+   454→                          />
+   455→                        ) : (
+   456→                          <div className="w-full h-full flex items-center justify-center">
+   457→                            <PlayCircle className="w-10 h-10 text-violet-300" />
+   458→                          </div>
+   459→                        )}
+   460→                        <div className={cn(
+   461→                          'absolute top-2 right-2 inline-flex items-center gap-1 rounded-lg text-[10px] font-medium px-2 py-1 border backdrop-blur-sm',
+   462→                          share.permission === 'edit'
+   463→                            ? 'bg-emerald-100/90 text-emerald-700 border-emerald-300/50'
+   464→                            : 'bg-blue-100/90 text-blue-700 border-blue-300/50'
+   465→                        )}>
+   466→                          {share.permission === 'edit' ? <Pencil className="w-2.5 h-2.5" /> : <Eye className="w-2.5 h-2.5" />}
+   467→                          {share.permission === 'edit' ? 'Edit' : 'View'}
+   468→                        </div>
+   469→                        <div className="absolute bottom-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity">
+   470→                          <div className="w-7 h-7 rounded-lg bg-white/90 dark:bg-slate-900/90 flex items-center justify-center shadow-md">
+   471→                            <ExternalLink className="w-3.5 h-3.5 text-violet-600" />
+   472→                          </div>
+   473→                        </div>
+   474→                      </div>
+   475→                      <div className="p-4">
+   476→                        <h3 className="text-sm font-medium text-foreground leading-snug line-clamp-2 mb-2">
+   477→                          {share.video.title}
+   478→                        </h3>
+   479→                        <div className="flex items-center justify-between">
+   480→                          <div className="flex items-center gap-2">
+   481→                            <div className="w-5 h-5 rounded-full bg-gradient-to-br from-violet-200 to-purple-200 dark:from-violet-800 dark:to-purple-800 flex items-center justify-center">
+   482→                              <span className="text-[8px] font-bold text-violet-700 dark:text-violet-300">
+   483→                                {share.owner.name.charAt(0).toUpperCase()}
+   484→                              </span>
+   485→                            </div>
+   486→                            <span className="text-[11px] text-muted-foreground">
+   487→                              {share.owner.name}
+   488→                            </span>
+   489→                          </div>
+   490→                          <span className="text-[10px] text-muted-foreground">
+   491→                            {share.video._count.annotations} notes
+   492→                          </span>
+   493→                        </div>
+   494→                      </div>
+   495→                    </motion.div>
+   496→                  ))}
+   497→                </AnimatePresence>
+   498→              </div>
+   499→            </div>
+   500→          )}
+   501→
+   502→          {/* Playlists section */}
+   503→          <PlaylistManager videos={videos} openVideo={openVideo} />
+   504→
+   505→          {/* Annotation playlists section */}
+   506→          <AnnotationPlaylistManager />
+   507→
+   508→          {/* Recent activity */}
+   509→          {recentAnnotations.length > 0 && (
+   510→            <div>
+   511→              <div className="flex items-center gap-2 mb-4">
+   512→                <TrendingUp className="w-4 h-4 text-violet-500" />
+   513→                <h2 className="text-sm font-semibold text-foreground">Recent Activity</h2>
+   514→              </div>
+   515→              <div className="space-y-2">
+   516→                <AnimatePresence>
+   517→                  {recentAnnotations.map((a) => (
+   518→                    <motion.div
+   519→                      key={a.id}
+   520→                      initial={{ opacity: 0, x: -12 }}
+   521→                      animate={{ opacity: 1, x: 0 }}
+   522→                      exit={{ opacity: 0 }}
+   523→                      className="flex items-center gap-3 px-4 py-2.5 rounded-xl bg-white/60 dark:bg-slate-950/40 border border-violet-50 dark:border-violet-800/10"
+   524→                    >
+   525→                      <TimestampBadge seconds={a.timestamp} />
+   526→                      <p className="text-sm text-foreground/80 truncate flex-1">{a.content}</p>
+   527→                      <span className="text-xs text-muted-foreground flex-shrink-0">{timeAgo(a.createdAt)}</span>
+   528→                    </motion.div>
+   529→                  ))}
+   530→                </AnimatePresence>
+   531→              </div>
+   532→            </div>
+   533→          )}
+   534→
+   535→          {/* Video grid */}
+   536→          <div>
+   537→            <div className="flex items-center gap-2 mb-4">
+   538→              <Sparkles className="w-4 h-4 text-violet-500" />
+   539→              <h2 className="text-sm font-semibold text-foreground">All Videos</h2>
+   540→              <span className="text-xs text-muted-foreground">({videos.length})</span>
+   541→            </div>
+   542→
+   543→            {loading ? (
+   544→              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+   545→                {[1, 2, 3].map((i) => (
+   546→                  <div key={i} className="animate-pulse rounded-2xl border border-violet-100 dark:border-violet-800/20 overflow-hidden">
+   547→                    <div className="aspect-video bg-muted" />
+   548→                    <div className="p-4 space-y-2">
+   549→                      <div className="h-4 bg-muted rounded-lg w-3/4" />
+   550→                      <div className="h-3 bg-muted rounded-lg w-1/2" />
+   551→                    </div>
+   552→                  </div>
+   553→                ))}
+   554→              </div>
+   555→            ) : videos.length === 0 ? (
+   556→              <motion.div
+   557→                initial={{ opacity: 0, scale: 0.95 }}
+   558→                animate={{ opacity: 1, scale: 1 }}
+   559→                className="flex flex-col items-center justify-center py-16 text-center"
+   560→              >
+   561→                <div className="w-16 h-16 rounded-2xl bg-violet-100 dark:bg-violet-900/30 flex items-center justify-center mb-4">
+   562→                  <PlayCircle className="w-8 h-8 text-violet-400" />
+   563→                </div>
+   564→                <h3 className="text-lg font-semibold text-foreground">No videos yet</h3>
+   565→                <p className="text-sm text-muted-foreground mt-1 max-w-xs">
+   566→                  Paste a YouTube URL to start annotating videos with timestamped notes
+   567→                </p>
+   568→                <button
+   569→                  onClick={() => {
+   570→                    setCurrentVideo(null)
+   571→                    setView('annotate')
+   572→                  }}
+   573→                  className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-violet-600 text-white text-sm font-medium hover:bg-violet-700 transition-colors"
+   574→                >
+   575→                  <Plus className="w-4 h-4" /> Add your first video
+   576→                </button>
+   577→              </motion.div>
+   578→            ) : (
+   579→              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+   580→                <AnimatePresence>
+   581→                  {videos.map((video, i) => (
+   582→                    <VideoCard
+   583→                      key={video.id}
+   584→                      video={video}
+   585→                      index={i}
+   586→                      onClick={() => openVideo(video)}
+   587→                      onDelete={() => handleDelete(video.id)}
+   588→                    />
+   589→                  ))}
+   590→                </AnimatePresence>
+   591→              </div>
+   592→            )}
+   593→          </div>
+   594→        </>
+   595→      )}
+   596→    </div>
+   597→  )
+   598→}

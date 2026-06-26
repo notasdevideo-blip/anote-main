@@ -25,6 +25,7 @@ model User {
   memberships     WorkspaceMember[]
   playlists           Playlist[]
   annotationPlaylists  AnnotationPlaylist[]
+  clips                Clip[]
 }
 
 model Video {
@@ -43,6 +44,7 @@ model Video {
   annotations Annotation[]
   shares      VideoShare[]
   playlistItems PlaylistVideo[]
+  clips       Clip[]
 }
 
 model VideoShare {
@@ -76,6 +78,7 @@ model Annotation {
   user                   User                    @relation(fields: [userId], references: [id])
   comments               Comment[]
   annotationPlaylistItems AnnotationPlaylistItem[]
+  clips                  Clip[]
 }
 
 model Comment {
@@ -171,4 +174,21 @@ model AnnotationPlaylistItem {
   annotation        Annotation         @relation(fields: [annotationId], references: [id], onDelete: Cascade)
 
   @@unique([annotationPlaylistId, annotationId])
+}
+
+model Clip {
+  id         String   @id @default(cuid())
+  token      String   @unique
+  title      String
+  content    String
+  startTime  Float
+  endTime    Float
+  videoId    String
+  annotationId String?
+  userId     String
+  createdAt  DateTime @default(now())
+
+  video      Video    @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id])
+  annotation Annotation? @relation(fields: [annotationId], references: [id], onDelete: SetNull)
 }

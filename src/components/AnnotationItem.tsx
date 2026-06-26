@@ -2,11 +2,12 @@
 
 import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
-import { Pencil, Trash2, Check, X, ListPlus } from 'lucide-react'
+import { Pencil, Trash2, Check, X, ListPlus, Film, Link2 } from 'lucide-react'
 import { TimestampBadge } from './TimestampBadge'
 import { parseTimeLabel } from './TimeRangeInput'
 import { CommentThread } from './CommentThread'
 import { AddToPlaylistPopover } from './AddToPlaylistPopover'
+import { apiFetch } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
 interface AnnotationItemProps {
@@ -15,12 +16,14 @@ interface AnnotationItemProps {
   timestamp: number
   endTime?: number | null
   commentCount?: number
+  videoId?: string
   onTimestampClick?: () => void
   /** Combined save: content + times in a single API call */
   onSave?: (id: string, data: { content: string; timestamp: number; endTime: number | null }) => void
   /** Quick inline time edit from the TimestampBadge (separate from full edit) */
   onTimeChange?: (id: string, start: number, end: number | null) => void
   onDelete?: (id: string) => void
+  onClipCreated?: (clipToken: string) => void
   readOnly?: boolean
   currentTime?: number
   className?: string
@@ -39,10 +42,12 @@ export function AnnotationItem({
   timestamp,
   endTime,
   commentCount,
+  videoId,
   onTimestampClick,
   onSave,
   onTimeChange,
   onDelete,
+  onClipCreated,
   readOnly = false,
   currentTime,
   className,
@@ -53,6 +58,9 @@ export function AnnotationItem({
   const [editEnd, setEditEnd] = useState('')
   const [timeError, setTimeError] = useState('')
   const [showPlaylistPopover, setShowPlaylistPopover] = useState(false)
+  const [clipCreating, setClipCreating] = useState(false)
+  const [clipToken, setClipToken] = useState<string | null>(null)
+  const [clipCopied, setClipCopied] = useState(false)
 
   // Sync local state when props change outside edit mode
   useEffect(() => {
@@ -105,6 +113,69 @@ export function AnnotationItem({
     setTimeError('')
     setEditing(false)
   }
+
+  const handleCreateClip = async () => {
+    if (!videoId || !endTime || endTime <= timestamp) return
+    try {
+      setClipCreating(true)
+      const clip = await apiFetch('/api/clips', {
+        method: 'POST',
+        body: JSON.stringify({
+          annotationId: id,
+          videoId,
+          startTime: timestamp,
+          endTime,
+          title: content.slice(0, 80) || 'Clip',
+          content,
+        }),
+      })
+      setClipToken(clip.token)
+      onClipCreated?.(clip.token)
+    } catch (err) {
+      console.error(err)
+    } finally {
+      setClipCreating(false)
+    }
+  }
+
+  const handleCopyClipLink = async () => {
+    if (!clipToken) return
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/clip/${clipToken}`)
+      setClipCopied(true)
+      setTimeout(() => setClipCopied(false), 2000)
+    } catch {}
+  }
+
+  const clipButton = (
+    <div className="relative">
+      <button
+        onClick={clipToken ? handleCopyClipLink : handleCreateClip}
+        disabled={clipCreating}
+        className={cn(
+          'p-1.5 rounded-lg transition-colors',
+          clipToken
+            ? 'text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-900/30'
+            : 'text-muted-foreground hover:text-violet-600 hover:bg-violet-50 dark:hover:bg-violet-900/30'
+        )}
+        aria-label={clipToken ? 'Copy clip link' : 'Create clip'}
+        title={clipToken ? 'Copy clip link' : 'Create independent clip'}
+      >
+        {clipCreating ? (
+          <div className="w-3.5 h-3.5 border-2 border-violet-300 border-t-violet-600 rounded-full animate-spin" />
+        ) : clipToken ? (
+          <Link2 className="w-3.5 h-3.5" />
+        ) : (
+          <Film className="w-3.5 h-3.5" />
+        )}
+      </button>
+      {clipCopied && (
+        <div className="absolute right-0 top-full mt-1 px-2 py-1 rounded-md bg-foreground text-background text-[10px] font-medium whitespace-nowrap z-10">
+          Link copied!
+        </div>
+      )}
+    </div>
+  )
 
   return (
     <motion.div
@@ -195,6 +266,8 @@ export function AnnotationItem({
         </div>
         {!editing && !readOnly && (
           <div className="flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex gap-1">
+            {/* Create clip button — only for annotations with an end time */}
+            {endTime != null && endTime > timestamp && clipButton}
             <div className="relative">
               <button
                 onClick={() => setShowPlaylistPopover(!showPlaylistPopover)}
@@ -228,6 +301,12 @@ export function AnnotationItem({
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
             )}
+          </div>
+        )}
+        {/* Clip button for readOnly mode */}
+        {!editing && readOnly && endTime != null && endTime > timestamp && (
+          <div className="flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+            {clipButton}
           </div>
         )}
       </div>
