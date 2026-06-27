@@ -4,6 +4,7 @@ import { motion } from 'framer-motion'
 import { MessageSquare, Trash2 } from 'lucide-react'
 import { timeAgo } from '@/lib/api'
 import type { VideoWithCounts } from '@/store/useAppStore'
+import { useT } from '@/i18n'
 
 interface VideoCardProps {
   video: VideoWithCounts
@@ -13,6 +14,8 @@ interface VideoCardProps {
 }
 
 export function VideoCard({ video, onClick, onDelete, index = 0 }: VideoCardProps) {
+  const { t } = useT()
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
@@ -48,7 +51,7 @@ export function VideoCard({ video, onClick, onDelete, index = 0 }: VideoCardProp
               onDelete()
             }}
             className="absolute top-2 right-2 p-1.5 rounded-lg bg-black/50 text-white/80 hover:text-white hover:bg-black/70 transition-colors opacity-0 group-hover:opacity-100"
-            aria-label="Delete video"
+            aria-label={t('common.delete')}
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>
@@ -57,7 +60,7 @@ export function VideoCard({ video, onClick, onDelete, index = 0 }: VideoCardProp
       <div className="flex items-center justify-between px-4 py-2.5">
         <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
           <MessageSquare className="w-3.5 h-3.5" />
-          {video._count.annotations} annotation{video._count.annotations !== 1 ? 's' : ''}
+          {video._count.annotations} {video._count.annotations === 1 ? t('common.annotation') : t('common.annotations')}
         </span>
         <span className="text-xs text-muted-foreground">{timeAgo(video.updatedAt)}</span>
       </div>

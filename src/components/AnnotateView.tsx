@@ -41,8 +41,10 @@ import { ClipDialog } from '@/components/ClipDialog'
 import { ClipsPanel } from '@/components/ClipsPanel'
 import { ChapterPlayer, type Chapter } from '@/components/ChapterPlayer'
 import { AnnotationUserFilter, type AnnotationUser } from '@/components/AnnotationUserFilter'
+import { useT } from '@/i18n'
 
 export function AnnotateView() {
+  const { t } = useT()
   const {
     userId,
     currentVideo,
@@ -609,7 +611,7 @@ export function AnnotateView() {
           onClick={() => setView('dashboard')}
           className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors mb-8"
         >
-          <ArrowLeft className="w-4 h-4" /> Back to dashboard
+          <ArrowLeft className="w-4 h-4" /> {t('common.backToDashboard')}
         </button>
 
         <motion.div
@@ -621,10 +623,10 @@ export function AnnotateView() {
             <Link className="w-10 h-10 text-violet-500" />
           </div>
           <h1 className="text-2xl md:text-3xl font-bold text-foreground">
-            Start Annotating
+            {t('annotate.startAnnotating')}
           </h1>
           <p className="text-sm text-muted-foreground mt-2 max-w-md mx-auto">
-            Paste a YouTube URL or upload a video file to begin adding timestamped annotations
+            {t('annotate.startDesc')}
           </p>
         </motion.div>
 
@@ -636,14 +638,14 @@ export function AnnotateView() {
         >
           {/* URL input */}
           <div>
-            <label className="block text-sm font-medium text-foreground mb-2">Video URL</label>
+            <label className="block text-sm font-medium text-foreground mb-2">{t('annotate.videoUrl')}</label>
             <div className="flex gap-2">
               <input
                 type="url"
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleSubmitUrl()}
-                placeholder="https://www.youtube.com/watch?v=... or direct video URL (.mp4, .webm...)"
+                placeholder={t('annotate.urlPlaceholder')}
                 className="flex-1 px-4 py-2.5 rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white dark:bg-slate-950/50 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
               />
               <button
@@ -654,24 +656,24 @@ export function AnnotateView() {
                 {loading ? (
                   <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                 ) : (
-                  'Load'
+                  t('annotate.load')
                 )}
               </button>
             </div>
             <p className="text-xs text-muted-foreground mt-2">
-              Supports YouTube URLs and direct video links (MP4, WebM, OGG, MOV, AVI, MKV)
+              {t('annotate.urlHelp')}
             </p>
           </div>
 
           {/* Divider */}
           <div className="relative">
             <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-violet-100 dark:border-violet-800/30" /></div>
-            <div className="relative flex justify-center"><span className="px-3 bg-white/80 dark:bg-slate-950/40 text-xs text-muted-foreground">or</span></div>
+            <div className="relative flex justify-center"><span className="px-3 bg-white/80 dark:bg-slate-950/40 text-xs text-muted-foreground">{t('common.or')}</span></div>
           </div>
 
           {/* Upload */}
           <div>
-            <label className="block text-sm font-medium text-foreground mb-2">Upload Video</label>
+            <label className="block text-sm font-medium text-foreground mb-2">{t('annotate.uploadVideo')}</label>
             <label
               className={cn(
                 'flex flex-col items-center justify-center gap-2 px-4 py-6 rounded-xl border-2 border-dashed cursor-pointer transition-all',
@@ -683,7 +685,7 @@ export function AnnotateView() {
               {uploading ? (
                 <>
                   <div className="w-8 h-8 border-2 border-violet-300 border-t-violet-600 rounded-full animate-spin" />
-                  <span className="text-sm text-violet-600 dark:text-violet-400 font-medium">Uploading... {Math.round(uploadProgress)}%</span>
+                  <span className="text-sm text-violet-600 dark:text-violet-400 font-medium">{t('annotate.uploading', { percent: Math.round(uploadProgress) })}</span>
                   <div className="w-48 h-1.5 rounded-full bg-violet-100 dark:bg-violet-900/30 overflow-hidden">
                     <div className="h-full rounded-full bg-violet-500 transition-all" style={{ width: `${uploadProgress}%` }} />
                   </div>
@@ -692,9 +694,9 @@ export function AnnotateView() {
                 <>
                   <Upload className="w-6 h-6 text-violet-400" />
                   <span className="text-sm text-muted-foreground">
-                    <span className="font-medium text-violet-600 dark:text-violet-400">Click to upload</span> or drag & drop
+                    <span className="font-medium text-violet-600 dark:text-violet-400">{t('annotate.clickToUpload')}</span> {t('annotate.dragAndDrop')}
                   </span>
-                  <span className="text-[11px] text-muted-foreground">MP4, WebM, OGG, MOV, AVI, MKV — max 500 MB</span>
+                  <span className="text-[11px] text-muted-foreground">{t('annotate.uploadHint')}</span>
                 </>
               )}
               <input
@@ -740,7 +742,7 @@ export function AnnotateView() {
         }}
         className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
       >
-        <ArrowLeft className="w-4 h-4" /> {currentAnnotationPlaylist ? 'Exit annotation playlist' : currentPlaylist ? 'Exit playlist' : 'Back to dashboard'}
+        <ArrowLeft className="w-4 h-4" /> {currentAnnotationPlaylist ? t('common.exitAnnotationPlaylist') : currentPlaylist ? t('common.exitPlaylist') : t('common.backToDashboard')}
       </button>
 
       {/* Video title & action bar — always visible */}
@@ -751,7 +753,7 @@ export function AnnotateView() {
             <div className="flex items-center gap-3 mt-2">
               <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
                 <MessageSquare className="w-3.5 h-3.5" />
-                {currentAnnotations.length} annotation{currentAnnotations.length !== 1 ? 's' : ''}
+                {currentAnnotations.length} {currentAnnotations.length === 1 ? t('common.annotation') : t('common.annotations')}
               </span>
               {!documentMode && (
                 <span className="text-xs font-mono text-violet-600 dark:text-violet-400">
@@ -771,10 +773,10 @@ export function AnnotateView() {
                 ? 'bg-violet-600 text-white border-violet-600 shadow-sm shadow-violet-500/20'
                 : 'border-violet-100 dark:border-violet-800/30 text-violet-700 dark:text-violet-300 bg-violet-50 dark:bg-violet-900/20 hover:bg-violet-100 dark:hover:bg-violet-900/40 disabled:opacity-40 disabled:cursor-not-allowed'
             )}
-            title={documentMode ? 'Back to annotate view' : 'Read as document'}
+            title={documentMode ? t('common.backToAnnotateView') : t('annotate.readAsDocument')}
           >
             {documentMode ? <Monitor className="w-3.5 h-3.5" /> : <BookOpen className="w-3.5 h-3.5" />}
-            <span className="hidden sm:inline">{documentMode ? 'Annotate' : 'Document'}</span>
+            <span className="hidden sm:inline">{documentMode ? t('annotate.annotate') : t('annotate.document')}</span>
           </button>
 
           {/* Chapter player toggle */}
@@ -788,10 +790,10 @@ export function AnnotateView() {
                 ? 'bg-violet-600 text-white border-violet-600 shadow-sm shadow-violet-500/20'
                 : 'border-violet-100 dark:border-violet-800/30 text-violet-700 dark:text-violet-300 bg-violet-50 dark:bg-violet-900/20 hover:bg-violet-100 dark:hover:bg-violet-900/40 disabled:opacity-40 disabled:cursor-not-allowed'
             )}
-            title="Chapter navigation"
+            title={t('annotate.chapterNavigation')}
           >
             <ListOrdered className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Chapters</span>
+            <span className="hidden sm:inline">{t('annotate.chapters')}</span>
           </button>
           )}
 
@@ -802,7 +804,7 @@ export function AnnotateView() {
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border border-violet-100 dark:border-violet-800/30 text-violet-700 dark:text-violet-300 bg-violet-50 dark:bg-violet-900/20 hover:bg-violet-100 dark:hover:bg-violet-900/40 transition-colors"
           >
             <Share2 className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Share</span>
+            <span className="hidden sm:inline">{t('annotate.share')}</span>
           </button>
           )}
 
@@ -813,12 +815,12 @@ export function AnnotateView() {
               onClick={() => setExportOpen(!exportOpen)}
               disabled={currentAnnotations.length === 0}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border border-violet-100 dark:border-violet-800/30 text-violet-700 dark:text-violet-300 bg-violet-50 dark:bg-violet-900/20 hover:bg-violet-100 dark:hover:bg-violet-900/40 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-              aria-label="Export annotations"
+              aria-label={t('layout.exportAnnotations')}
               aria-expanded={exportOpen}
               aria-haspopup="true"
             >
               <Download className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Export</span>
+              <span className="hidden sm:inline">{t('annotate.export')}</span>
               <ChevronDown className={`w-3 h-3 transition-transform duration-200 ${exportOpen ? 'rotate-180' : ''}`} />
             </button>
 
@@ -834,13 +836,13 @@ export function AnnotateView() {
                 >
                   <div className="px-3 py-2 border-b border-violet-50 dark:border-violet-800/20">
                     <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                      Export as
+                      {t('annotate.exportAs')}
                     </p>
                   </div>
                   {([
-                    { format: 'html' as ExportFormat, icon: Code, label: 'HTML Document', desc: 'Styled, clickable links', from: 'from-violet-500', to: 'to-purple-500' },
-                    { format: 'markdown' as ExportFormat, icon: FileType, label: 'Markdown', desc: 'Great for notes & sharing', from: 'from-slate-600', to: 'to-slate-700' },
-                    { format: 'text' as ExportFormat, icon: FileText, label: 'Plain Text', desc: 'Universal compatibility', from: 'from-amber-500', to: 'to-orange-500' },
+                    { format: 'html' as ExportFormat, icon: Code, label: t('annotate.exportHtml'), desc: t('annotate.exportHtmlDesc'), from: 'from-violet-500', to: 'to-purple-500' },
+                    { format: 'markdown' as ExportFormat, icon: FileType, label: t('annotate.exportMarkdown'), desc: t('annotate.exportMarkdownDesc'), from: 'from-slate-600', to: 'to-slate-700' },
+                    { format: 'text' as ExportFormat, icon: FileText, label: t('annotate.exportPlainText'), desc: t('annotate.exportPlainTextDesc'), from: 'from-amber-500', to: 'to-orange-500' },
                   ]).map((item) => (
                     <button
                       key={item.format}
@@ -868,18 +870,18 @@ export function AnnotateView() {
             <button
               onClick={() => setClipDialogOpen(true)}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border border-violet-100 dark:border-violet-800/30 text-violet-700 dark:text-violet-300 bg-violet-50 dark:bg-violet-900/20 hover:bg-violet-100 dark:hover:bg-violet-900/40 transition-colors"
-              title="Create an independent clip from this video"
+              title={t('annotate.createClipTooltip')}
             >
               <Film className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Clip</span>
+              <span className="hidden sm:inline">{t('common.clip')}</span>
             </button>
             <button
               onClick={() => setClipsPanelOpen(true)}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border border-violet-100 dark:border-violet-800/30 text-violet-700 dark:text-violet-300 bg-violet-50 dark:bg-violet-900/20 hover:bg-violet-100 dark:hover:bg-violet-900/40 transition-colors"
-              title="View my clips"
+              title={t('annotate.viewMyClips')}
             >
               <Film className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">My Clips</span>
+              <span className="hidden sm:inline">{t('annotate.myClips')}</span>
             </button>
           </div>
           )}
@@ -1006,7 +1008,7 @@ export function AnnotateView() {
                 <Users className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
               </div>
               <p className="text-xs text-violet-700 dark:text-violet-300">
-                You are viewing a shared video with <strong>{sharedVideoPermission}</strong> permission.
+                {t('annotate.sharedVideoPermission', { permission: t(sharedVideoPermission === 'edit' ? 'annotate.editPermission' : 'annotate.viewPermission') })}
               </p>
             </div>
           )}
@@ -1045,7 +1047,7 @@ export function AnnotateView() {
             <div className="flex items-center justify-between mb-3 flex-shrink-0">
               <div className="flex items-center gap-2">
                 <GripVertical className="w-4 h-4 text-violet-400" />
-                <h3 className="text-sm font-semibold text-foreground">Annotations</h3>
+                <h3 className="text-sm font-semibold text-foreground">{t('annotate.annotations')}</h3>
                 <span className="text-xs text-muted-foreground">({filteredAnnotations.length}{filteredAnnotations.length !== currentAnnotations.length ? ` / ${currentAnnotations.length}` : ''})</span>
               </div>
               <div className="flex items-center gap-2">
@@ -1058,7 +1060,7 @@ export function AnnotateView() {
               {timeSyncedAnnotationId && (
                 <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-violet-50 dark:bg-violet-950/40 border border-violet-200 dark:border-violet-800/30">
                   <div className="w-1.5 h-1.5 rounded-full bg-violet-500 animate-pulse" />
-                  <span className="text-[10px] font-medium text-violet-600 dark:text-violet-400">LIVE</span>
+                  <span className="text-[10px] font-medium text-violet-600 dark:text-violet-400">{t('annotate.live')}</span>
                 </div>
               )}
               </div>
@@ -1077,13 +1079,13 @@ export function AnnotateView() {
               >
                 <div className="w-2 h-2 rounded-full bg-violet-500 animate-pulse" />
                 <span className="text-xs font-medium text-violet-700 dark:text-violet-300">
-                  Playing segment
+                  {t('annotate.playingSegment', { range: `${formatTimestamp(activeSegment.startTime)} - ${formatTimestamp(activeSegment.endTime)}` })}
                 </span>
                 <button
                   onClick={stopSegment}
                   className="ml-auto inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-md bg-violet-200 dark:bg-violet-800/60 text-violet-700 dark:text-violet-300 hover:bg-violet-300 dark:hover:bg-violet-700 transition-colors"
                 >
-                  Stop
+                  {t('common.stop')}
                 </button>
               </motion.div>
             )}
@@ -1105,10 +1107,10 @@ export function AnnotateView() {
                 >
                   <MessageSquare className="w-8 h-8 text-violet-300 mx-auto mb-3" />
                   <p className="text-sm text-muted-foreground">
-                    {annotationUserFilter ? 'No annotations from this user' : 'No annotations yet'}
+                    {annotationUserFilter ? t('annotate.noAnnotationsUser') : t('annotate.noAnnotationsYet')}
                   </p>
                   <p className="text-xs text-muted-foreground mt-1">
-                    {annotationUserFilter ? 'Try selecting a different user or showing all' : 'Play the video and add your first note'}
+                    {annotationUserFilter ? t('annotate.tryDifferentUser') : t('annotate.playAndAddNote')}
                   </p>
                 </motion.div>
               ) : (
@@ -1160,7 +1162,7 @@ export function AnnotateView() {
                 <div className="rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white/80 dark:bg-slate-950/40 backdrop-blur-sm p-3 space-y-2.5">
                   <div className="flex items-center gap-2">
                     <PlusCircle className="w-4 h-4 text-violet-500" />
-                    <span className="text-xs font-medium text-foreground">New annotation</span>
+                    <span className="text-xs font-medium text-foreground">{t('annotate.newAnnotation')}</span>
                     <span className="text-[10px] font-mono text-muted-foreground ml-auto">{formatTimestamp(currentTime)}</span>
                     <div>
                       <CategoryPicker value={newCategory} onChange={setNewCategory} />
@@ -1179,7 +1181,7 @@ export function AnnotateView() {
                       value={newAnnotation}
                       onChange={(e) => setNewAnnotation(e.target.value)}
                       onKeyDown={handleKeyDown}
-                      placeholder="Type your annotation... (Cmd+Enter)"
+                      placeholder={t('annotate.typeAnnotation')}
                       rows={2}
                       className="flex-1 px-3 py-2 text-sm rounded-lg border border-violet-100 dark:border-violet-800/30 bg-white dark:bg-slate-950/50 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent resize-none transition-all"
                     />
@@ -1187,7 +1189,7 @@ export function AnnotateView() {
                       onClick={handleAddAnnotation}
                       disabled={saving || !newAnnotation.trim()}
                       className="p-2.5 rounded-lg bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-lg shadow-violet-500/25 hover:shadow-violet-500/40 transition-all disabled:opacity-50 disabled:cursor-not-allowed active:scale-95 self-end"
-                      aria-label="Add annotation"
+                      aria-label={t('annotate.addAnnotation')}
                     >
                       {saving ? (
                         <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />

@@ -23,6 +23,7 @@ import {
 import { useAppStore, type Workspace, type WorkspaceMember, type VideoWithCounts } from '@/store/useAppStore'
 import { apiFetch, timeAgo, extractYouTubeId } from '@/lib/api'
 import { cn } from '@/lib/utils'
+import { useT } from '@/i18n'
 
 export function WorkspaceDetailView() {
   const {
@@ -35,6 +36,8 @@ export function WorkspaceDetailView() {
     setCurrentVideo,
     setCurrentAnnotations,
   } = useAppStore()
+
+  const { t } = useT()
 
   const [members, setMembers] = useState<WorkspaceMember[]>([])
   const [membersLoading, setMembersLoading] = useState(true)
@@ -252,11 +255,11 @@ export function WorkspaceDetailView() {
           <div className="flex items-center gap-4 mt-2 text-xs text-muted-foreground">
             <span className="inline-flex items-center gap-1">
               <Users className="w-3 h-3" />
-              {displayWs._count?.members ?? members.length} member{((displayWs._count?.members ?? members.length) !== 1) ? 's' : ''}
+              {displayWs._count?.members ?? members.length} {((displayWs._count?.members ?? members.length) !== 1) ? t('common.members') : t('common.member')}
             </span>
             <span className="inline-flex items-center gap-1">
               <Video className="w-3 h-3" />
-              {displayWs._count?.videos ?? workspaceVideos.length} video{((displayWs._count?.videos ?? workspaceVideos.length) !== 1) ? 's' : ''}
+              {displayWs._count?.videos ?? workspaceVideos.length} {((displayWs._count?.videos ?? workspaceVideos.length) !== 1) ? t('common.videos') : t('common.video')}
             </span>
             <span>Created {timeAgo(displayWs.createdAt)}</span>
           </div>
@@ -276,7 +279,7 @@ export function WorkspaceDetailView() {
         >
           <span className="inline-flex items-center gap-1.5">
             <Video className="w-3.5 h-3.5" />
-            Videos
+            {t('workspace.videosTab')}
           </span>
         </button>
         <button
@@ -290,7 +293,7 @@ export function WorkspaceDetailView() {
         >
           <span className="inline-flex items-center gap-1.5">
             <Users className="w-3.5 h-3.5" />
-            Members
+            {t('workspace.membersTab')}
           </span>
         </button>
       </div>
@@ -307,7 +310,7 @@ export function WorkspaceDetailView() {
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-violet-600 text-white text-sm font-medium hover:bg-violet-700 transition-colors"
                 >
                   <Plus className="w-4 h-4" />
-                  Add Video to Workspace
+                  {t('workspace.addVideo')}
                 </button>
               ) : (
                 <motion.div
@@ -316,7 +319,7 @@ export function WorkspaceDetailView() {
                   className="rounded-xl border border-violet-200 dark:border-violet-700/40 bg-white/80 dark:bg-slate-950/40 p-4"
                 >
                   <div className="flex items-center justify-between mb-3">
-                    <h3 className="text-sm font-medium text-foreground">Add Video</h3>
+                    <h3 className="text-sm font-medium text-foreground">{t('workspace.addVideoTitle')}</h3>
                     <button onClick={() => setShowAddVideo(false)} className="p-1 rounded hover:bg-muted transition-colors">
                       <X className="w-3.5 h-3.5 text-muted-foreground" />
                     </button>
@@ -327,7 +330,7 @@ export function WorkspaceDetailView() {
                       value={addVideoUrl}
                       onChange={(e) => setAddVideoUrl(e.target.value)}
                       onKeyDown={(e) => e.key === 'Enter' && handleAddVideo()}
-                      placeholder="Paste YouTube URL..."
+                      placeholder={t('workspace.pasteUrl')}
                       autoFocus
                       className="flex-1 px-4 py-2.5 rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white dark:bg-slate-950/50 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
                     />
@@ -344,7 +347,7 @@ export function WorkspaceDetailView() {
                     </button>
                   </div>
                   <p className="text-xs text-muted-foreground mt-1.5">
-                    The video will be added to this workspace. All workspace members can view and annotate it.
+                    {t('workspace.addVideoHelp')}
                   </p>
                 </motion.div>
               )}
@@ -371,10 +374,10 @@ export function WorkspaceDetailView() {
               className="text-center py-12"
             >
               <Video className="w-8 h-8 text-violet-300 mx-auto mb-3" />
-              <p className="text-sm text-muted-foreground">No videos in this workspace yet</p>
+              <p className="text-sm text-muted-foreground">{t('workspace.noVideosWorkspace')}</p>
               {isAdmin && (
                 <p className="text-xs text-muted-foreground mt-1">
-                  Add a YouTube video to get started with collaborative annotation
+                  {t('workspace.noVideosWorkspaceDesc')}
                 </p>
               )}
             </motion.div>
@@ -411,7 +414,7 @@ export function WorkspaceDetailView() {
                       <div className="flex items-center gap-3 mt-1">
                         <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                           <MessageSquare className="w-3 h-3" />
-                          {video._count?.annotations ?? 0} annotations
+                          {video._count?.annotations ?? 0} {((video._count?.annotations ?? 0) !== 1) ? t('common.annotations') : t('common.annotation')}
                         </span>
                         <span className="text-xs text-muted-foreground">{timeAgo(video.updatedAt)}</span>
                       </div>
@@ -422,7 +425,7 @@ export function WorkspaceDetailView() {
                       <button
                         onClick={(e) => { e.stopPropagation(); openWorkspaceVideo(video) }}
                         className="p-2 rounded-lg text-muted-foreground hover:text-violet-600 hover:bg-violet-50 dark:hover:bg-violet-900/30 transition-colors"
-                        title="Open annotations"
+                        title={t('workspace.titleOpenAnnotations')}
                       >
                         <ExternalLink className="w-3.5 h-3.5" />
                       </button>
@@ -430,7 +433,7 @@ export function WorkspaceDetailView() {
                         <button
                           onClick={(e) => { e.stopPropagation(); handleRemoveVideo(video.id) }}
                           className="p-2 rounded-lg text-muted-foreground hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30 transition-colors opacity-0 group-hover:opacity-100"
-                          title="Remove from workspace"
+                          title={t('workspace.titleRemoveFromWorkspace')}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -452,7 +455,7 @@ export function WorkspaceDetailView() {
             <div className="rounded-xl border border-violet-200 dark:border-violet-700/40 bg-gradient-to-r from-violet-50/50 to-indigo-50/50 dark:from-violet-950/10 dark:to-indigo-950/10 p-4">
               <div className="flex items-center gap-2 mb-3">
                 <UserPlus className="w-4 h-4 text-violet-500" />
-                <h3 className="text-sm font-medium text-foreground">Invite Member</h3>
+                <h3 className="text-sm font-medium text-foreground">{t('workspace.inviteMember')}</h3>
               </div>
               <div className="flex flex-col sm:flex-row gap-2">
                 <div className="flex-1 relative">
@@ -462,7 +465,7 @@ export function WorkspaceDetailView() {
                     value={inviteEmail}
                     onChange={(e) => setInviteEmail(e.target.value)}
                     onKeyDown={(e) => e.key === 'Enter' && handleInvite()}
-                    placeholder="colleague@email.com"
+                    placeholder={t('workspace.emailPlaceholder')}
                     className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white dark:bg-slate-950/50 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
                   />
                 </div>
@@ -471,8 +474,8 @@ export function WorkspaceDetailView() {
                   onChange={(e) => setInviteRole(e.target.value as 'admin' | 'member')}
                   className="px-3 py-2.5 rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white dark:bg-slate-950/50 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500"
                 >
-                  <option value="member">Member</option>
-                  <option value="admin">Admin</option>
+                  <option value="member">{t('workspace.memberRole')}</option>
+                  <option value="admin">{t('workspace.adminRole')}</option>
                 </select>
                 <button
                   onClick={handleInvite}
@@ -482,7 +485,7 @@ export function WorkspaceDetailView() {
                   {inviting ? (
                     <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                   ) : (
-                    'Invite'
+                    t('workspace.invite')
                   )}
                 </button>
               </div>
@@ -490,7 +493,7 @@ export function WorkspaceDetailView() {
                 <p className="text-xs text-red-500 mt-1.5">{inviteError}</p>
               )}
               <p className="text-xs text-muted-foreground mt-1.5">
-                If the email is not yet registered, a new user account will be created automatically.
+                {t('workspace.inviteHelp')}
               </p>
             </div>
           )}
@@ -536,11 +539,11 @@ export function WorkspaceDetailView() {
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2">
                           <p className="text-sm font-medium text-foreground truncate">
-                            {member.user?.name || 'Unknown'}
+                            {member.user?.name || t('common.unknown')}
                           </p>
                           {isSelf && (
                             <span className="text-[10px] px-1.5 py-0.5 rounded bg-violet-100 dark:bg-violet-900/30 text-violet-700 dark:text-violet-300 font-medium">
-                              You
+                              {t('common.you')}
                             </span>
                           )}
                         </div>
@@ -559,11 +562,11 @@ export function WorkspaceDetailView() {
                             : 'bg-slate-50 dark:bg-slate-800/20 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700/30'
                       )}>
                         {isOwnerMember ? (
-                          <><Crown className="w-2.5 h-2.5" /> Owner</>
+                          <><Crown className="w-2.5 h-2.5" /> {t('workspace.owner')}</>
                         ) : member.role === 'admin' ? (
-                          <><Shield className="w-2.5 h-2.5" /> Admin</>
+                          <><Shield className="w-2.5 h-2.5" /> {t('workspace.adminRole')}</>
                         ) : (
-                          <><UserCircle className="w-2.5 h-2.5" /> Member</>
+                          <><UserCircle className="w-2.5 h-2.5" /> {t('workspace.memberRole')}</>
                         )}
                       </div>
 
@@ -575,14 +578,14 @@ export function WorkspaceDetailView() {
                               onClick={() => handleChangeRole(member.id, 'member')}
                               className="text-[10px] px-2 py-1 rounded-lg text-muted-foreground hover:bg-muted transition-colors"
                             >
-                              Demote
+                              {t('workspace.demote')}
                             </button>
                           ) : (
                             <button
                               onClick={() => handleChangeRole(member.id, 'admin')}
                               className="text-[10px] px-2 py-1 rounded-lg text-muted-foreground hover:bg-muted transition-colors"
                             >
-                              Promote
+                              {t('workspace.promote')}
                             </button>
                           )}
                           <button
@@ -600,7 +603,7 @@ export function WorkspaceDetailView() {
                           onClick={() => handleRemoveMember(member.id)}
                           className="text-[10px] px-2 py-1 rounded-lg text-muted-foreground hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30 transition-colors flex-shrink-0"
                         >
-                          Leave
+                          {t('workspace.leave')}
                         </button>
                       )}
 
@@ -619,26 +622,26 @@ export function WorkspaceDetailView() {
           <div className="rounded-xl border border-violet-100 dark:border-violet-800/20 bg-white/60 dark:bg-slate-950/40 p-4">
             <div className="flex items-center gap-2 mb-3">
               <Settings className="w-3.5 h-3.5 text-violet-500" />
-              <h3 className="text-xs font-semibold text-foreground">Roles & Permissions</h3>
+              <h3 className="text-xs font-semibold text-foreground">{t('workspace.rolesAndPermissions')}</h3>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {[
                 {
                   icon: <Crown className="w-3.5 h-3.5 text-amber-500" />,
-                  role: 'Owner',
-                  desc: 'Full control. Can manage members, change roles, delete workspace, and add/remove videos.',
+                  role: t('workspace.owner'),
+                  desc: t('workspace.ownerDesc'),
                   bg: 'bg-amber-50 dark:bg-amber-900/10',
                 },
                 {
                   icon: <Shield className="w-3.5 h-3.5 text-blue-500" />,
-                  role: 'Admin',
-                  desc: 'Can invite members, add videos to the workspace, and annotate all workspace videos.',
+                  role: t('workspace.adminRole'),
+                  desc: t('workspace.adminDesc'),
                   bg: 'bg-blue-50 dark:bg-blue-900/10',
                 },
                 {
                   icon: <UserCircle className="w-3.5 h-3.5 text-slate-500" />,
-                  role: 'Member',
-                  desc: 'Can view all workspace videos and add annotations and comments on them.',
+                  role: t('workspace.memberRole'),
+                  desc: t('workspace.memberDesc'),
                   bg: 'bg-slate-50 dark:bg-slate-800/10',
                 },
               ].map((item) => (

@@ -35,6 +35,7 @@ import { AnnotationUserFilter, type AnnotationUser } from '@/components/Annotati
 import { CategoryPicker } from '@/components/CategoryPicker'
 import { cn } from '@/lib/utils'
 import { TimeRangeInput, parseTimeLabel } from '@/components/TimeRangeInput'
+import { useT } from '@/i18n'
 
 interface ShareData {
   share: {
@@ -63,6 +64,7 @@ export default function SharedVideoPage() {
   const router = useRouter()
   const token = params.token as string
 
+  const { t } = useT()
   const { userId, setCurrentAnnotations } = useAppStore()
 
   const [shareData, setShareData] = useState<ShareData | null>(null)
@@ -206,7 +208,7 @@ export default function SharedVideoPage() {
       const data = await apiFetch(`/api/shares/${token}`)
       setShareData(data)
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to load shared video'
+      const msg = err instanceof Error ? err.message : t('sharePage.failedToLoad')
       setError(msg)
     } finally {
       setLoading(false)
@@ -374,7 +376,7 @@ export default function SharedVideoPage() {
     const map = new Map<string, { name: string; count: number }>()
     for (const a of annotations) {
       const uid = a.userId
-      const name = a.user?.name ?? 'Unknown'
+      const name = a.user?.name ?? t('common.unknown')
       const existing = map.get(uid)
       if (existing) { existing.count++ } else { map.set(uid, { name, count: 1 }) }
     }
@@ -399,7 +401,7 @@ export default function SharedVideoPage() {
         <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-violet-500 to-purple-600 flex items-center justify-center mb-4 shadow-lg shadow-violet-500/30 animate-pulse">
           <Share2 className="w-7 h-7 text-white" />
         </div>
-        <p className="text-sm text-muted-foreground animate-pulse">Loading shared video...</p>
+        <p className="text-sm text-muted-foreground animate-pulse">{t('sharePage.loadingShared')}</p>
       </div>
     )
   }
@@ -411,15 +413,15 @@ export default function SharedVideoPage() {
         <div className="w-16 h-16 rounded-2xl bg-red-100 dark:bg-red-900/30 flex items-center justify-center mb-4">
           <Shield className="w-8 h-8 text-red-500" />
         </div>
-        <h2 className="text-lg font-semibold text-foreground mb-2">Link Not Found</h2>
+        <h2 className="text-lg font-semibold text-foreground mb-2">{t('sharePage.linkNotFound')}</h2>
         <p className="text-sm text-muted-foreground text-center max-w-sm mb-6">
-          {error || 'This share link may have expired or been revoked.'}
+          {error || t('sharePage.linkExpired')}
         </p>
         <button
           onClick={() => router.push('/')}
           className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 text-white text-sm font-medium shadow-lg shadow-violet-500/25 hover:shadow-violet-500/40 transition-all"
         >
-          Go to Annotube
+          {t('sharePage.goToAnnotube')}
         </button>
       </div>
     )
@@ -434,13 +436,13 @@ export default function SharedVideoPage() {
         <button
           onClick={() => router.push('/')}
           className="p-2 rounded-lg hover:bg-muted transition-colors"
-          aria-label="Go to Annotube"
+          aria-label={t('sharePage.goToAnnotube')}
         >
           <ArrowLeft className="w-4 h-4 text-muted-foreground" />
         </button>
         <div className="flex items-center gap-2 flex-1 min-w-0">
           <Share2 className="w-4 h-4 text-violet-500 flex-shrink-0" />
-          <h2 className="text-sm font-semibold text-foreground truncate">Shared Video</h2>
+          <h2 className="text-sm font-semibold text-foreground truncate">{t('sharePage.sharedVideo')}</h2>
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">
           <div className={cn(
@@ -450,7 +452,7 @@ export default function SharedVideoPage() {
               : 'bg-blue-100 text-blue-700 border-blue-300'
           )}>
             {canEdit ? <Pencil className="w-2.5 h-2.5" /> : <Eye className="w-2.5 h-2.5" />}
-            {canEdit ? 'Can Edit' : 'Can View'}
+            {canEdit ? t('share.canEdit') : t('share.canView')}
           </div>
         </div>
       </header>
@@ -470,10 +472,10 @@ export default function SharedVideoPage() {
             </div>
             <div className="flex-1 min-w-0">
               <p className="text-xs text-foreground">
-                Shared by <strong>{shareData.owner.name}</strong>
+                {t('sharePage.sharedBy', { name: shareData.owner.name })}
               </p>
               <p className="text-[10px] text-muted-foreground">
-                Shared with {shareData.share.sharedWithEmail} &middot; {new Date(shareData.share.createdAt).toLocaleDateString()}
+                {t('sharePage.sharedWith', { permission: shareData.share.effectivePermission })} &middot; {new Date(shareData.share.createdAt).toLocaleDateString()}
               </p>
             </div>
           </motion.div>
@@ -485,12 +487,12 @@ export default function SharedVideoPage() {
               {activeSegment && (
                 <div className="flex items-center gap-2 px-3 py-2 rounded-t-xl bg-violet-600 text-white text-xs font-medium">
                   <Play className="w-3.5 h-3.5" />
-                  <span>Playing segment: <span className="font-mono">{formatTimestamp(activeSegment.startTime)} &rarr; {formatTimestamp(activeSegment.endTime)}</span></span>
+                  <span>{t('sharePage.playingSegment', { range: `${formatTimestamp(activeSegment.startTime)} → ${formatTimestamp(activeSegment.endTime)}` })}</span>
                   <button
                     onClick={stopSegment}
                     className="ml-auto inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/20 hover:bg-white/30 transition-colors"
                   >
-                    <Square className="w-3 h-3" /> Stop
+                    <Square className="w-3 h-3" /> {t('common.stop')}
                   </button>
                 </div>
               )}
@@ -534,11 +536,11 @@ export default function SharedVideoPage() {
                     <div className="flex items-center gap-3 mt-2">
                       <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
                         <MessageSquare className="w-3.5 h-3.5" />
-                        {annotations.length} annotation{annotations.length !== 1 ? 's' : ''}
+                        {annotations.length} {annotations.length === 1 ? t('common.annotation') : t('common.annotations')}
                       </span>
                       <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
                         <Users className="w-3.5 h-3.5" />
-                        {new Set(annotations.map((a) => a.userId)).size} contributor{new Set(annotations.map((a) => a.userId)).size !== 1 ? 's' : ''}
+                        {new Set(annotations.map((a) => a.userId)).size} {new Set(annotations.map((a) => a.userId)).size === 1 ? t('common.contributor') : t('common.contributors')}
                       </span>
                       <span className="text-xs font-mono text-violet-600 dark:text-violet-400">
                         {formatTimestamp(currentTime)}
@@ -554,7 +556,7 @@ export default function SharedVideoPage() {
                       className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border border-violet-100 dark:border-violet-800/30 text-violet-700 dark:text-violet-300 bg-violet-50 dark:bg-violet-900/20 hover:bg-violet-100 dark:hover:bg-violet-900/40 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline">Export</span>
+                      <span className="hidden sm:inline">{t('common.export')}</span>
                       <ChevronDown className={`w-3 h-3 transition-transform duration-200 ${exportOpen ? 'rotate-180' : ''}`} />
                     </button>
 
@@ -569,13 +571,13 @@ export default function SharedVideoPage() {
                         >
                           <div className="px-3 py-2 border-b border-violet-50 dark:border-violet-800/20">
                             <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                              Export as
+                              {t('annotate.exportAs')}
                             </p>
                           </div>
                           {([
-                            { format: 'html' as ExportFormat, icon: Code, label: 'HTML Document', desc: 'Styled, clickable links', from: 'from-violet-500', to: 'to-purple-500' },
-                            { format: 'markdown' as ExportFormat, icon: FileType, label: 'Markdown', desc: 'Great for notes', from: 'from-slate-600', to: 'to-slate-700' },
-                            { format: 'text' as ExportFormat, icon: FileText, label: 'Plain Text', desc: 'Universal format', from: 'from-amber-500', to: 'to-orange-500' },
+                            { format: 'html' as ExportFormat, icon: Code, label: t('annotate.exportHtml'), desc: t('annotate.exportHtmlDesc'), from: 'from-violet-500', to: 'to-purple-500' },
+                            { format: 'markdown' as ExportFormat, icon: FileType, label: t('annotate.exportMarkdown'), desc: t('annotate.exportMarkdownDesc'), from: 'from-slate-600', to: 'to-slate-700' },
+                            { format: 'text' as ExportFormat, icon: FileText, label: t('annotate.exportPlainText'), desc: t('annotate.exportPlainTextDesc'), from: 'from-amber-500', to: 'to-orange-500' },
                           ]).map((item) => (
                             <button
                               key={item.format}
@@ -603,7 +605,7 @@ export default function SharedVideoPage() {
                 <div className="rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white/80 dark:bg-slate-950/40 backdrop-blur-sm p-4">
                   <div className="flex flex-wrap items-center gap-2 mb-3">
                     <PlusCircle className="w-4 h-4 text-violet-500" />
-                    <span className="text-sm font-medium text-foreground">Add Annotation</span>
+                    <span className="text-sm font-medium text-foreground">{t('sharePage.addAnnotation')}</span>
                     <div className="ml-auto">
                       <CategoryPicker value={newCategory} onChange={setNewCategory} />
                     </div>
@@ -622,7 +624,7 @@ export default function SharedVideoPage() {
                       value={newAnnotation}
                       onChange={(e) => setNewAnnotation(e.target.value)}
                       onKeyDown={handleKeyDown}
-                      placeholder="Type your annotation here... (Cmd+Enter to save)"
+                      placeholder={t('sharePage.typeAnnotation')}
                       rows={2}
                       className="flex-1 px-3 py-2.5 text-sm rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white dark:bg-slate-950/50 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent resize-none transition-all"
                     />
@@ -647,7 +649,7 @@ export default function SharedVideoPage() {
               <div className="sticky top-20">
                 <div className="flex items-center gap-2 mb-3">
                   <GripVertical className="w-4 h-4 text-violet-400" />
-                  <h3 className="text-sm font-semibold text-foreground">Annotations</h3>
+                  <h3 className="text-sm font-semibold text-foreground">{t('common.annotations')}</h3>
                   <span className="text-xs text-muted-foreground">({filteredAnnotations.length}{filteredAnnotations.length !== annotations.length ? ` / ${annotations.length}` : ''})</span>
                   <div className="ml-auto">
                     <AnnotationUserFilter
@@ -669,7 +671,7 @@ export default function SharedVideoPage() {
                     >
                       <MessageSquare className="w-8 h-8 text-violet-300 mx-auto mb-3" />
                       <p className="text-sm text-muted-foreground">
-                        No annotations yet
+                        {t('sharePage.noAnnotationsYet')}
                       </p>
                     </motion.div>
                   ) : (

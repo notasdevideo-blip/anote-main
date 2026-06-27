@@ -7,8 +7,10 @@ import { useAppStore, type Annotation } from '@/store/useAppStore'
 import { apiFetch, timeAgo } from '@/lib/api'
 import { ProfileHeader } from '@/components/ProfileHeader'
 import { TimestampBadge } from '@/components/TimestampBadge'
+import { useT, getLocale } from '@/i18n'
 
 export function ProfileView() {
+  const { t } = useT()
   const { userId, user, setUser, setView, setCurrentVideo } = useAppStore()
   const [allAnnotations, setAllAnnotations] = useState<Annotation[]>([])
   const [loading, setLoading] = useState(true)
@@ -65,10 +67,10 @@ export function ProfileView() {
       {/* Stats */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
-          { label: 'Videos', value: user._count.videos, icon: <Video className="w-4 h-4" /> },
-          { label: 'Annotations', value: user._count.annotations, icon: <MessageSquare className="w-4 h-4" /> },
-          { label: 'Member since', value: new Date(user.createdAt).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }), icon: <Clock className="w-4 h-4" /> },
-          { label: 'Last active', value: timeAgo(user.updatedAt), icon: <Clock className="w-4 h-4" /> },
+          { label: t('profile.videos'), value: user._count.videos, icon: <Video className="w-4 h-4" /> },
+          { label: t('profile.annotations'), value: user._count.annotations, icon: <MessageSquare className="w-4 h-4" /> },
+          { label: t('profile.memberSince'), value: new Date(user.createdAt).toLocaleDateString(getLocale() === 'pt' ? 'pt-PT' : 'en-US', { month: 'short', year: 'numeric' }), icon: <Clock className="w-4 h-4" /> },
+          { label: t('profile.lastActive'), value: timeAgo(user.updatedAt), icon: <Clock className="w-4 h-4" /> },
         ].map((stat) => (
           <motion.div
             key={stat.label}
@@ -89,7 +91,7 @@ export function ProfileView() {
       <div>
         <div className="flex items-center gap-2 mb-4">
           <MessageSquare className="w-4 h-4 text-violet-500" />
-          <h2 className="text-sm font-semibold text-foreground">All Annotations</h2>
+          <h2 className="text-sm font-semibold text-foreground">{t('profile.allAnnotations')}</h2>
         </div>
 
         {loading ? (
@@ -108,9 +110,9 @@ export function ProfileView() {
             className="text-center py-12"
           >
             <MessageSquare className="w-8 h-8 text-violet-300 mx-auto mb-3" />
-            <p className="text-sm text-muted-foreground">No annotations yet</p>
+            <p className="text-sm text-muted-foreground">{t('profile.noAnnotationsYet')}</p>
             <p className="text-xs text-muted-foreground mt-1">
-              Start annotating videos to see them here
+              {t('profile.noAnnotationsDesc')}
             </p>
           </motion.div>
         ) : (

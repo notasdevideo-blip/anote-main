@@ -10,6 +10,7 @@ import { PlaylistManager } from '@/components/PlaylistManager'
 import { AnnotationPlaylistManager } from '@/components/AnnotationPlaylistManager'
 import { TimestampBadge } from '@/components/TimestampBadge'
 import { cn } from '@/lib/utils'
+import { useT } from '@/i18n'
 
 /* ─── Highlight matching text ─── */
 function HighlightText({ text, query }: { text: string; query: string }) {
@@ -73,6 +74,7 @@ interface SearchAnnotation {
 
 /* ─── Dashboard ─── */
 export function Dashboard() {
+  const { t } = useT()
   const { videos, setVideos, setView, setCurrentVideo, setCurrentAnnotations, userId } = useAppStore()
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
@@ -143,7 +145,7 @@ export function Dashboard() {
   }, [search])
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Delete this video and all its annotations?')) return
+    if (!confirm(t('dashboard.deleteConfirm'))) return
     try {
       await apiFetch(`/api/videos/${id}`, { method: 'DELETE' })
       setVideos(videos.filter((v) => v.id !== id))
@@ -226,10 +228,10 @@ export function Dashboard() {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl md:text-3xl font-bold text-foreground">
-            Your Library
+            {t('dashboard.title')}
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            {videos.length} video{videos.length !== 1 ? 's' : ''} annotated and counting
+            {t('dashboard.videoCount', { count: videos.length, plural: videos.length !== 1 ? 's' : '' })}
           </p>
         </div>
         <button
@@ -240,7 +242,7 @@ export function Dashboard() {
           className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 text-white text-sm font-medium shadow-lg shadow-violet-500/25 hover:shadow-violet-500/40 hover:from-violet-700 hover:to-purple-700 transition-all duration-200 active:scale-[0.98]"
         >
           <Plus className="w-4 h-4" />
-          New Annotation
+          {t('dashboard.newAnnotation')}
         </button>
       </div>
 
@@ -249,7 +251,7 @@ export function Dashboard() {
         <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
         <input
           type="text"
-          placeholder="Search videos and annotations..."
+          placeholder={t('common.search')}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className={cn(
@@ -281,7 +283,7 @@ export function Dashboard() {
               className="flex items-center justify-center gap-2 py-12"
             >
               <Loader2 className="w-5 h-5 text-violet-500 animate-spin" />
-              <span className="text-sm text-muted-foreground">Searching...</span>
+              <span className="text-sm text-muted-foreground">{t('common.searching')}</span>
             </motion.div>
           ) : searchResults && totalResults === 0 ? (
             <motion.div
@@ -294,9 +296,9 @@ export function Dashboard() {
               <div className="w-16 h-16 rounded-2xl bg-violet-100 dark:bg-violet-900/30 flex items-center justify-center mb-4">
                 <Search className="w-8 h-8 text-violet-400" />
               </div>
-              <h3 className="text-lg font-semibold text-foreground">No results found</h3>
+              <h3 className="text-lg font-semibold text-foreground">{t('common.noResults')}</h3>
               <p className="text-sm text-muted-foreground mt-1 max-w-xs">
-                No videos or annotations match &quot;<span className="font-medium text-foreground">{search.trim()}</span>&quot;
+                {t('common.noMatch', { query: search.trim() })}
               </p>
             </motion.div>
           ) : searchResults ? (
@@ -309,7 +311,7 @@ export function Dashboard() {
             >
               {/* Summary line */}
               <p className="text-xs text-muted-foreground">
-                {totalResults} result{totalResults !== 1 ? 's' : ''} for &quot;<span className="font-medium text-foreground">{search.trim()}</span>&quot;
+                {totalResults} {totalResults !== 1 ? t('common.results') : t('common.result')} {t('common.forQuery', { query: search.trim() })}
               </p>
 
               {/* Matching videos */}
@@ -318,7 +320,7 @@ export function Dashboard() {
                   <div className="flex items-center gap-2 mb-4">
                     <Sparkles className="w-4 h-4 text-violet-500" />
                     <h2 className="text-sm font-semibold text-foreground">
-                      Matching Videos
+                      {t('dashboard.matchingVideos')}
                     </h2>
                     <span className="text-xs text-muted-foreground">({searchResults.videos.length})</span>
                   </div>
@@ -353,7 +355,7 @@ export function Dashboard() {
                             <h3 className="text-sm font-medium text-foreground leading-snug line-clamp-2 mb-2">
                               <HighlightText text={sv.title} query={search.trim()} />
                             </h3>
-                            <span className="text-[10px] text-muted-foreground">{sv._count.annotations} notes</span>
+                            <span className="text-[10px] text-muted-foreground">{sv._count.annotations} {t('common.note')}</span>
                           </div>
                         </motion.div>
                       )
@@ -368,7 +370,7 @@ export function Dashboard() {
                   <div className="flex items-center gap-2 mb-4">
                     <FileText className="w-4 h-4 text-violet-500" />
                     <h2 className="text-sm font-semibold text-foreground">
-                      Matching Annotations
+                      {t('dashboard.matchingAnnotations')}
                     </h2>
                     <span className="text-xs text-muted-foreground">({searchResults.annotations.length})</span>
                   </div>
@@ -428,7 +430,7 @@ export function Dashboard() {
             <div>
               <div className="flex items-center gap-2 mb-4">
                 <Users className="w-4 h-4 text-violet-500" />
-                <h2 className="text-sm font-semibold text-foreground">Shared with Me</h2>
+                <h2 className="text-sm font-semibold text-foreground">{t('dashboard.sharedWithMe')}</h2>
                 <span className="text-xs text-muted-foreground">({sharedVideos.length})</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -461,7 +463,7 @@ export function Dashboard() {
                             : 'bg-blue-100/90 text-blue-700 border-blue-300/50'
                         )}>
                           {share.permission === 'edit' ? <Pencil className="w-2.5 h-2.5" /> : <Eye className="w-2.5 h-2.5" />}
-                          {share.permission === 'edit' ? 'Edit' : 'View'}
+                          {share.permission === 'edit' ? t('dashboard.canEdit') : t('dashboard.canView')}
                         </div>
                         <div className="absolute bottom-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity">
                           <div className="w-7 h-7 rounded-lg bg-white/90 dark:bg-slate-900/90 flex items-center justify-center shadow-md">
@@ -485,7 +487,7 @@ export function Dashboard() {
                             </span>
                           </div>
                           <span className="text-[10px] text-muted-foreground">
-                            {share.video._count.annotations} notes
+                            {share.video._count.annotations} {t('common.note')}
                           </span>
                         </div>
                       </div>
@@ -506,7 +508,7 @@ export function Dashboard() {
           <div>
             <div className="flex items-center gap-2 mb-4">
               <Sparkles className="w-4 h-4 text-violet-500" />
-              <h2 className="text-sm font-semibold text-foreground">All Videos</h2>
+              <h2 className="text-sm font-semibold text-foreground">{t('dashboard.allVideos')}</h2>
               <span className="text-xs text-muted-foreground">({videos.length})</span>
             </div>
 
@@ -531,9 +533,9 @@ export function Dashboard() {
                 <div className="w-16 h-16 rounded-2xl bg-violet-100 dark:bg-violet-900/30 flex items-center justify-center mb-4">
                   <PlayCircle className="w-8 h-8 text-violet-400" />
                 </div>
-                <h3 className="text-lg font-semibold text-foreground">No videos yet</h3>
+                <h3 className="text-lg font-semibold text-foreground">{t('dashboard.noVideos')}</h3>
                 <p className="text-sm text-muted-foreground mt-1 max-w-xs">
-                  Paste a YouTube URL to start annotating videos with timestamped notes
+                  {t('dashboard.noVideosDesc')}
                 </p>
                 <button
                   onClick={() => {
@@ -542,7 +544,7 @@ export function Dashboard() {
                   }}
                   className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-violet-600 text-white text-sm font-medium hover:bg-violet-700 transition-colors"
                 >
-                  <Plus className="w-4 h-4" /> Add your first video
+                  <Plus className="w-4 h-4" /> {t('dashboard.addFirstVideo')}
                 </button>
               </motion.div>
             ) : (

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   LayoutDashboard,
@@ -16,22 +16,38 @@ import {
 } from 'lucide-react'
 import { useAppStore, type View } from '@/store/useAppStore'
 import { cn } from '@/lib/utils'
+import { useT } from '@/i18n'
+import { LanguageSwitcher } from '@/components/LanguageSwitcher'
 
 interface LayoutProps {
   children: React.ReactNode
 }
 
-const navItems: { view: View; label: string; icon: React.ReactNode }[] = [
-  { view: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
-  { view: 'annotate', label: 'New Annotation', icon: <PenLine className="w-4 h-4" /> },
-  { view: 'workspace', label: 'Workspaces', icon: <Users className="w-4 h-4" /> },
-]
+const navViews: View[] = ['dashboard', 'annotate', 'workspace']
+const navIcons: Record<View, React.ReactNode> = {
+  dashboard: <LayoutDashboard className="w-4 h-4" />,
+  annotate: <PenLine className="w-4 h-4" />,
+  workspace: <Users className="w-4 h-4" />,
+  profile: <Settings className="w-4 h-4" />,
+}
+const navKeys: Record<View, string> = {
+  dashboard: 'nav.dashboard',
+  annotate: 'nav.newAnnotation',
+  workspace: 'nav.workspaces',
+  profile: 'nav.profile',
+}
 
 export function Layout({ children }: LayoutProps) {
   const { view, setView, currentWorkspace, user } = useAppStore()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const userMenuRef = useRef<HTMLDivElement>(null)
+  const { t } = useT()
+
+  const navItems = useMemo(
+    () => navViews.map((v) => ({ view: v, label: t(navKeys[v]), icon: navIcons[v] })),
+    [t]
+  )
 
   // Close user menu on outside click
   useEffect(() => {
@@ -75,7 +91,7 @@ export function Layout({ children }: LayoutProps) {
           </button>
 
           {/* Desktop nav pills */}
-          <nav className="hidden md:flex items-center gap-1 flex-1" role="navigation" aria-label="Main navigation">
+          <nav className="hidden md:flex items-center gap-1 flex-1" role="navigation" aria-label={t('layout.mainNav')}>
             {navItems.map((item) => (
               <button
                 key={item.view}
@@ -100,8 +116,9 @@ export function Layout({ children }: LayoutProps) {
             ))}
           </nav>
 
-          {/* User menu (desktop) */}
+          {/* Right section (desktop) */}
           <div className="hidden md:flex items-center gap-2 ml-auto" ref={userMenuRef}>
+            <LanguageSwitcher />
             <h2 className="text-xs font-medium text-muted-foreground capitalize mr-1">
               {view === 'workspace' && currentWorkspace ? currentWorkspace.name : view}
             </h2>
@@ -113,7 +130,7 @@ export function Layout({ children }: LayoutProps) {
                   ? 'bg-violet-100 dark:bg-violet-900/30 text-violet-700 dark:text-violet-300'
                   : 'text-muted-foreground hover:text-foreground hover:bg-violet-50 dark:hover:bg-violet-950/30'
               )}
-              aria-label="User menu"
+              aria-label={t('layout.userMenu')}
               aria-expanded={userMenuOpen}
             >
               <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-violet-500 to-purple-600 flex items-center justify-center shadow-sm shadow-violet-500/20">
@@ -148,14 +165,14 @@ export function Layout({ children }: LayoutProps) {
                       className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm text-muted-foreground hover:text-foreground hover:bg-violet-50 dark:hover:bg-violet-950/30 transition-colors"
                     >
                       <Settings className="w-4 h-4" />
-                      Profile
+                      {t('nav.profile')}
                     </button>
                     <button
                       onClick={handleSignOut}
                       className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20 transition-colors"
                     >
                       <LogOut className="w-4 h-4" />
-                      Sign Out
+                      {t('nav.signOut')}
                     </button>
                   </div>
                 </motion.div>
@@ -164,24 +181,27 @@ export function Layout({ children }: LayoutProps) {
           </div>
 
           {/* Mobile menu toggle (with avatar) */}
-          <button
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="md:hidden ml-auto flex items-center gap-2 p-1.5 rounded-xl hover:bg-violet-50 dark:hover:bg-violet-950/30 transition-colors"
-            aria-label="Toggle menu"
-          >
-            <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-violet-500 to-purple-600 flex items-center justify-center shadow-sm shadow-violet-500/20">
-              {user?.avatar ? (
-                <img src={user.avatar} alt={user.name} className="w-full h-full rounded-lg object-cover" />
+          <div className="md:hidden ml-auto flex items-center gap-1.5">
+            <LanguageSwitcher />
+            <button
+              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+              className="flex items-center gap-2 p-1.5 rounded-xl hover:bg-violet-50 dark:hover:bg-violet-950/30 transition-colors"
+              aria-label={t('layout.toggleMenu')}
+            >
+              <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-violet-500 to-purple-600 flex items-center justify-center shadow-sm shadow-violet-500/20">
+                {user?.avatar ? (
+                  <img src={user.avatar} alt={user.name} className="w-full h-full rounded-lg object-cover" />
+                ) : (
+                  <User className="w-3.5 h-3.5 text-white" />
+                )}
+              </div>
+              {mobileMenuOpen ? (
+                <X className="w-5 h-5 text-foreground" />
               ) : (
-                <User className="w-3.5 h-3.5 text-white" />
+                <Menu className="w-5 h-5 text-foreground" />
               )}
-            </div>
-            {mobileMenuOpen ? (
-              <X className="w-5 h-5 text-foreground" />
-            ) : (
-              <Menu className="w-5 h-5 text-foreground" />
-            )}
-          </button>
+            </button>
+          </div>
         </div>
 
         {/* Mobile dropdown menu */}
@@ -211,7 +231,7 @@ export function Layout({ children }: LayoutProps) {
                 </div>
               </div>
 
-              <nav className="px-3 pb-2 space-y-1" role="navigation" aria-label="Mobile navigation">
+              <nav className="px-3 pb-2 space-y-1" role="navigation" aria-label={t('layout.mobileNav')}>
                 {navItems.map((item) => (
                   <button
                     key={item.view}
@@ -237,7 +257,7 @@ export function Layout({ children }: LayoutProps) {
                   )}
                 >
                   <Settings className="w-4 h-4" />
-                  Profile
+                  {t('nav.profile')}
                 </button>
               </nav>
               <div className="px-3 pb-3 border-t border-violet-100/60 dark:border-violet-800/15 pt-2">
@@ -246,7 +266,7 @@ export function Layout({ children }: LayoutProps) {
                   className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20 transition-colors"
                 >
                   <LogOut className="w-4 h-4" />
-                  Sign Out
+                  {t('nav.signOut')}
                 </button>
               </div>
             </motion.div>

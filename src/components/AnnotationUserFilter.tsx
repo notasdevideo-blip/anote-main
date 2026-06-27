@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { Users, ChevronDown, Check } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useT } from '@/i18n'
 
 export interface AnnotationUser {
   userId: string
@@ -17,6 +18,7 @@ interface AnnotationUserFilterProps {
 }
 
 export function AnnotationUserFilter({ users, selectedUserId, onSelect }: AnnotationUserFilterProps) {
+  const { t } = useT()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 
@@ -34,8 +36,8 @@ export function AnnotationUserFilter({ users, selectedUserId, onSelect }: Annota
   if (users.length < 2) return null
 
   const selectedLabel = selectedUserId
-    ? users.find((u) => u.userId === selectedUserId)?.name ?? 'My annotations'
-    : 'All annotations'
+    ? users.find((u) => u.userId === selectedUserId)?.name ?? t('userFilter.myAnnotations')
+    : t('userFilter.allAnnotations')
 
   return (
     <div ref={ref} className="relative">
@@ -67,7 +69,7 @@ export function AnnotationUserFilter({ users, selectedUserId, onSelect }: Annota
           >
             <div className="flex items-center gap-2">
               <Users className="w-3.5 h-3.5" />
-              <span>All annotations</span>
+              <span>{t('userFilter.allAnnotations')}</span>
             </div>
             <span className="text-muted-foreground tabular-nums">
               {users.reduce((s, u) => s + u.count, 0)}

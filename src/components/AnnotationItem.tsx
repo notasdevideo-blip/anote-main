@@ -25,6 +25,7 @@ import { apiFetch, formatTimestamp } from '@/lib/api'
 import { getCategoryDef } from '@/lib/categories'
 import { CategoryPicker } from './CategoryPicker'
 import { cn } from '@/lib/utils'
+import { useT } from '@/i18n'
 
 interface AnnotationItemProps {
   id: string
@@ -110,6 +111,8 @@ export function AnnotationItem({
   isOwn = true,
   onHide,
 }: AnnotationItemProps) {
+  const { t } = useT()
+
   // ── Core edit state ──
   const [editing, setEditing] = useState(false)
   const [editContent, setEditContent] = useState(content)
@@ -182,12 +185,12 @@ export function AnnotationItem({
     if (newEnd !== null && newEnd <= newStart) {
       const sL = toLabel(newStart)
       const eL = toLabel(newEnd)
-      setTimeError(`Out (${eL}) must be after In (${sL})`)
+      setTimeError(t('annotationItem.outAfterIn', { out: eL, in: sL }))
       return
     }
 
     if (parsedStart === null && editStart.trim() !== '') {
-      setTimeError('Invalid In time')
+      setTimeError(t('annotationItem.invalidInTime'))
       return
     }
 
@@ -200,7 +203,7 @@ export function AnnotationItem({
       setEditing(false)
       setFocusedField(null)
     }, 150)
-  }, [editContent, editStart, editEnd, editCategory, id, onSave, timestamp])
+  }, [editContent, editStart, editEnd, editCategory, id, onSave, timestamp, t])
 
   const handleCancel = useCallback(() => {
     setEditContent(content)
@@ -225,7 +228,7 @@ export function AnnotationItem({
   const handleTimestampSave = useCallback(() => {
     const parsedStart = fromLabel(editStart)
     if (parsedStart === null && editStart.trim() !== '') {
-      setTimeError('Invalid In time')
+      setTimeError(t('annotationItem.invalidInTime'))
       return
     }
     const newStart = parsedStart ?? Math.round(timestamp)
@@ -233,14 +236,14 @@ export function AnnotationItem({
     const newEnd = newEndRaw ? fromLabel(newEndRaw) : null
 
     if (newEnd !== null && newEnd <= newStart) {
-      setTimeError(`Out (${toLabel(newEnd)}) must be after In (${toLabel(newStart)})`)
+      setTimeError(t('annotationItem.outAfterIn', { out: toLabel(newEnd), in: toLabel(newStart) }))
       return
     }
 
     setTimeError('')
     onSave?.(id, { content: editContent.trim() || content, timestamp: newStart, endTime: newEnd, category: editCategory })
     setFocusedField(null)
-  }, [editStart, editEnd, editContent, content, timestamp, editCategory, id, onSave])
+  }, [editStart, editEnd, editContent, content, timestamp, editCategory, id, onSave, t])
 
   // ── Clip / Copy actions ──
   const handleCreateClip = async () => {
@@ -254,7 +257,7 @@ export function AnnotationItem({
           videoId,
           startTime: timestamp,
           endTime,
-          title: content.slice(0, 80) || 'Clip',
+          title: content.slice(0, 80) || t('annotationItem.clipTitle'),
           content,
         }),
       })
@@ -292,7 +295,7 @@ export function AnnotationItem({
     if (hasSegment && onTimestampClick) {
       contextMenuActions.push({
         key: 'play',
-        label: 'Play segment',
+        label: t('annotationItem.playSegment'),
         icon: Play,
         onClick: () => { onContextMenuClose?.(); onTimestampClick() },
       })
@@ -301,8 +304,8 @@ export function AnnotationItem({
       contextMenuActions.push({
         key: 'seek',
         label: hasSegment
-          ? `Seek to ${formatTimestamp(timestamp)}`
-          : 'Jump to timestamp',
+          ? t('annotationItem.seekTo', { time: formatTimestamp(timestamp) })
+          : t('annotationItem.jumpToTimestamp'),
         icon: Clock,
         onClick: () => { onContextMenuClose?.(); onTimestampClick() },
         dividerAfter: true,
@@ -312,14 +315,14 @@ export function AnnotationItem({
       if (clipToken) {
         contextMenuActions.push({
           key: 'copy-clip',
-          label: clipCopied ? 'Copied!' : 'Copy clip link',
+          label: clipCopied ? t('common.copied') : t('common.copyClipLink'),
           icon: clipCopied ? Check : Link2,
           onClick: () => { handleCopyClipLink(); setTimeout(() => onContextMenuClose?.(), 300) },
         })
       } else {
         contextMenuActions.push({
           key: 'create-clip',
-          label: clipCreating ? 'Creating...' : 'Create clip',
+          label: clipCreating ? t('common.creating') : t('common.createClip'),
           icon: Film,
           onClick: () => { onContextMenuClose?.(); handleCreateClip() },
           disabled: clipCreating,
@@ -329,14 +332,14 @@ export function AnnotationItem({
     }
     contextMenuActions.push({
       key: 'copy-text',
-      label: textCopied ? 'Copied!' : 'Copy text',
+      label: textCopied ? t('common.copied') : t('common.copyText'),
       icon: textCopied ? Check : Copy,
       onClick: () => { handleCopyText(); setTimeout(() => onContextMenuClose?.(), 300) },
     })
     if (!readOnly) {
       contextMenuActions.push({
         key: 'add-playlist',
-        label: 'Add to playlist',
+        label: t('common.addToPlaylist'),
         icon: ListPlus,
         onClick: () => { onContextMenuClose?.(); setShowPlaylistPopover(true) },
         dividerAfter: true,
@@ -345,7 +348,7 @@ export function AnnotationItem({
     if (onSave && !readOnly && isOwn) {
       contextMenuActions.push({
         key: 'edit',
-        label: 'Edit',
+        label: t('common.edit'),
         icon: Pencil,
         onClick: () => { onContextMenuClose?.(); startEditing('text') },
       })
@@ -353,7 +356,7 @@ export function AnnotationItem({
     if (isOwn && onDelete && !readOnly) {
       contextMenuActions.push({
         key: 'delete',
-        label: 'Delete',
+        label: t('common.delete'),
         icon: Trash2,
         onClick: () => { onContextMenuClose?.(); onDelete(id) },
         destructive: true,
@@ -362,7 +365,7 @@ export function AnnotationItem({
     if (!isOwn && onHide) {
       contextMenuActions.push({
         key: 'hide',
-        label: 'Remove from my space',
+        label: t('annotationItem.removeFromSpace'),
         icon: EyeOff,
         onClick: () => { onContextMenuClose?.(); onHide(id) },
       })
@@ -380,8 +383,8 @@ export function AnnotationItem({
             ? 'text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-900/30'
             : 'text-muted-foreground hover:text-violet-600 hover:bg-violet-50 dark:hover:bg-violet-900/30'
         )}
-        aria-label={clipToken ? 'Copy clip link' : 'Create clip'}
-        title={clipToken ? 'Copy clip link' : 'Create independent clip'}
+        aria-label={clipToken ? t('common.copyClipLink') : t('common.createClip')}
+        title={clipToken ? t('common.copyClipLink') : t('common.createClip')}
       >
         {clipCreating ? (
           <div className="w-3.5 h-3.5 border-2 border-violet-300 border-t-violet-600 rounded-full animate-spin" />
@@ -393,7 +396,7 @@ export function AnnotationItem({
       </button>
       {clipCopied && (
         <div className="absolute right-0 top-full mt-1 px-2 py-1 rounded-md bg-foreground text-background text-[10px] font-medium whitespace-nowrap z-10">
-          Link copied!
+          {t('annotationItem.linkCopied')}
         </div>
       )}
     </div>
@@ -406,7 +409,7 @@ export function AnnotationItem({
     <div className="mt-2 pt-2 border-t border-violet-100 dark:border-violet-800/20">
       <div className="flex items-center gap-2">
         <div className="flex items-center gap-1.5">
-          <label className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">In</label>
+          <label className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">{t('annotationItem.in')}</label>
           <div className="relative">
             <input
               ref={startInputRef}
@@ -426,7 +429,7 @@ export function AnnotationItem({
                 type="button"
                 onClick={() => { setEditStart(toLabel(Math.round(currentTime))); setTimeError('') }}
                 className="absolute -right-5 top-1/2 -translate-y-1/2 text-violet-400 hover:text-violet-600 dark:hover:text-violet-300 transition-colors"
-                title="Set to current time"
+                title={t('annotationItem.setTime')}
               >
                 <Clock className="w-2.5 h-2.5" />
               </button>
@@ -437,7 +440,7 @@ export function AnnotationItem({
         <ArrowRight className="w-3 h-3 text-violet-300 dark:text-violet-600 flex-shrink-0" />
 
         <div className="flex items-center gap-1.5">
-          <label className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Out</label>
+          <label className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">{t('annotationItem.out')}</label>
           <div className="relative">
             <input
               ref={endInputRef}
@@ -457,7 +460,7 @@ export function AnnotationItem({
                 type="button"
                 onClick={() => { setEditEnd(toLabel(Math.round(currentTime))); setTimeError('') }}
                 className="absolute -right-5 top-1/2 -translate-y-1/2 text-violet-400 hover:text-violet-600 dark:hover:text-violet-300 transition-colors"
-                title="Set to current time"
+                title={t('annotationItem.setTime')}
               >
                 <Clock className="w-2.5 h-2.5" />
               </button>
@@ -487,14 +490,14 @@ export function AnnotationItem({
           <button
             onClick={handleTimestampSave}
             className="p-1 rounded-md text-violet-500 hover:text-violet-700 hover:bg-violet-100 dark:hover:bg-violet-900/40 transition-colors"
-            title="Save time"
+            title={t('annotationItem.saveTime')}
           >
             <Check className="w-3 h-3" />
           </button>
           <button
             onClick={() => { setEditStart(toLabel(timestamp)); setEditEnd(endTime != null && endTime > timestamp ? toLabel(endTime) : ''); setTimeError(''); setFocusedField(null) }}
             className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-            title="Reset time"
+            title={t('annotationItem.resetTime')}
           >
             <X className="w-3 h-3" />
           </button>
@@ -550,7 +553,7 @@ export function AnnotationItem({
                   ? 'bg-violet-200 text-violet-800 dark:bg-violet-800/60 dark:text-violet-200 ring-1 ring-violet-400 dark:ring-violet-500'
                   : 'bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300 hover:bg-violet-200 dark:hover:bg-violet-800/50 cursor-pointer'
               )}
-              title="Click to edit time"
+              title={t('annotationItem.clickToEditTime')}
             >
               <svg className="w-3 h-3 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6l4 2" />
@@ -611,7 +614,7 @@ export function AnnotationItem({
                   }
                 }}
                 className="w-full px-0 py-0 text-sm leading-relaxed text-foreground/90 whitespace-pre-wrap break-words bg-transparent border-none focus:outline-none resize-none placeholder:text-muted-foreground/40"
-                placeholder="Add annotation text..."
+                placeholder={t('annotationItem.addAnnotationText')}
                 rows={1}
                 autoFocus
               />
@@ -641,10 +644,10 @@ export function AnnotationItem({
                         ? 'border-violet-300 dark:border-violet-600 bg-violet-50 dark:bg-violet-900/30 text-violet-700 dark:text-violet-300'
                         : 'border-transparent text-muted-foreground hover:text-violet-600 hover:bg-violet-50 dark:hover:bg-violet-900/30'
                     )}
-                    title="Change category"
+                    title={t('annotationItem.changeCategory')}
                   >
                     <span className="text-[11px]">{editCategory ? getCategoryDef(editCategory).icon : '+'}</span>
-                    Tag
+                    {t('common.tag')}
                   </button>
                   <button
                     onClick={() => setFocusedField(focusedField === 'timestamp' ? null : 'timestamp')}
@@ -654,10 +657,10 @@ export function AnnotationItem({
                         ? 'border-violet-300 dark:border-violet-600 bg-violet-50 dark:bg-violet-900/30 text-violet-700 dark:text-violet-300'
                         : 'border-transparent text-muted-foreground hover:text-violet-600 hover:bg-violet-50 dark:hover:bg-violet-900/30'
                     )}
-                    title="Edit timestamp"
+                    title={t('annotationItem.editTimestamp')}
                   >
                     <Clock className="w-2.5 h-2.5" />
-                    Time
+                    {t('common.time')}
                   </button>
                 </div>
 
@@ -666,7 +669,7 @@ export function AnnotationItem({
                     onClick={handleCancel}
                     className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-lg text-muted-foreground hover:bg-muted transition-colors"
                   >
-                    <X className="w-3 h-3" /> Discard
+                    <X className="w-3 h-3" /> {t('common.discard')}
                   </button>
                   <button
                     onClick={handleSave}
@@ -683,7 +686,7 @@ export function AnnotationItem({
                     ) : (
                       <Check className="w-3 h-3" />
                     )}
-                    Save
+                    {t('common.save')}
                   </button>
                 </div>
               </div>
@@ -691,9 +694,9 @@ export function AnnotationItem({
               {/* Keyboard hint */}
               <p className="text-[10px] text-muted-foreground/60 flex items-center gap-1.5">
                 <kbd className="px-1 py-0.5 rounded bg-muted/80 text-[9px] font-mono">Ctrl+Enter</kbd>
-                <span>to save</span>
+                <span>{t('annotationItem.toSave')}</span>
                 <kbd className="ml-1 px-1 py-0.5 rounded bg-muted/80 text-[9px] font-mono">Esc</kbd>
-                <span>to cancel</span>
+                <span>{t('annotationItem.toCancel')}</span>
               </p>
             </div>
           ) : (
@@ -726,7 +729,7 @@ export function AnnotationItem({
                       const c = getCategoryDef(category)
                       return <><span className="text-[11px]">{c.icon}</span>{c.shortLabel}</>
                     })() : (
-                      <><span className="text-muted-foreground/60">+</span>Tag</>
+                      <><span className="text-muted-foreground/60">+</span>{t('common.tag')}</>
                     )}
                   </button>
                 )
@@ -761,8 +764,8 @@ export function AnnotationItem({
             <button
               onClick={handleCancel}
               className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-              aria-label="Cancel editing"
-              title="Discard changes"
+              aria-label={t('annotationItem.cancelEditing')}
+              title={t('annotationItem.discardChanges')}
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -774,7 +777,7 @@ export function AnnotationItem({
               <button
                 onClick={() => setShowPlaylistPopover(!showPlaylistPopover)}
                 className="p-1.5 rounded-lg text-muted-foreground hover:text-violet-600 hover:bg-violet-50 dark:hover:bg-violet-900/30 transition-colors"
-                aria-label="Add to playlist"
+                aria-label={t('common.addToPlaylist')}
               >
                 <ListPlus className="w-3.5 h-3.5" />
               </button>
@@ -789,7 +792,7 @@ export function AnnotationItem({
               <button
                 onClick={() => startEditing('text')}
                 className="p-1.5 rounded-lg text-muted-foreground hover:text-violet-600 hover:bg-violet-50 dark:hover:bg-violet-900/30 transition-colors"
-                aria-label="Edit annotation"
+                aria-label={t('annotationItem.editAnnotation')}
               >
                 <Pencil className="w-3.5 h-3.5" />
               </button>
@@ -798,7 +801,7 @@ export function AnnotationItem({
               <button
                 onClick={() => onDelete(id)}
                 className="p-1.5 rounded-lg text-muted-foreground hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30 transition-colors"
-                aria-label="Delete annotation"
+                aria-label={t('annotationItem.deleteAnnotation')}
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
@@ -807,8 +810,8 @@ export function AnnotationItem({
               <button
                 onClick={() => onHide(id)}
                 className="p-1.5 rounded-lg text-muted-foreground hover:text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-900/30 transition-colors"
-                aria-label="Remove from my space"
-                title="Remove from my space"
+                aria-label={t('annotationItem.removeFromSpace')}
+                title={t('annotationItem.removeFromSpace')}
               >
                 <EyeOff className="w-3.5 h-3.5" />
               </button>

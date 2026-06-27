@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { useAppStore, type Workspace } from '@/store/useAppStore'
 import { apiFetch, timeAgo } from '@/lib/api'
+import { useT } from '@/i18n'
 
 export function WorkspaceView() {
   const {
@@ -27,6 +28,8 @@ export function WorkspaceView() {
     setView,
     userId,
   } = useAppStore()
+
+  const { t } = useT()
 
   const [loading, setLoading] = useState(true)
   const [creating, setCreating] = useState(false)
@@ -117,10 +120,10 @@ export function WorkspaceView() {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl md:text-3xl font-bold text-foreground">
-            Workspaces
+            {t('workspace.title')}
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Collaborate on video annotations with your team
+            {t('workspace.description')}
           </p>
         </div>
         <button
@@ -128,7 +131,7 @@ export function WorkspaceView() {
           className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 text-white text-sm font-medium shadow-lg shadow-violet-500/25 hover:shadow-violet-500/40 hover:from-violet-700 hover:to-purple-700 transition-all duration-200 active:scale-[0.98]"
         >
           <Plus className="w-4 h-4" />
-          New Workspace
+          {t('workspace.newWorkspace')}
         </button>
       </div>
 
@@ -141,14 +144,14 @@ export function WorkspaceView() {
             exit={{ opacity: 0, y: -12 }}
             className="rounded-2xl border border-violet-200 dark:border-violet-700/40 bg-white/80 dark:bg-slate-950/40 backdrop-blur-sm p-5"
           >
-            <h3 className="text-sm font-semibold text-foreground mb-4">Create Workspace</h3>
+            <h3 className="text-sm font-semibold text-foreground mb-4">{t('workspace.createWorkspace')}</h3>
             <div className="space-y-3">
               <input
                 type="text"
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleCreate()}
-                placeholder="Workspace name"
+                placeholder={t('workspace.workspaceName')}
                 autoFocus
                 className="w-full px-4 py-2.5 rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white dark:bg-slate-950/50 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
               />
@@ -157,7 +160,7 @@ export function WorkspaceView() {
                 value={newDesc}
                 onChange={(e) => setNewDesc(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleCreate()}
-                placeholder="Description (optional)"
+                placeholder={t('workspace.descriptionOptional')}
                 className="w-full px-4 py-2.5 rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white dark:bg-slate-950/50 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
               />
               <div className="flex gap-2 justify-end">
@@ -165,7 +168,7 @@ export function WorkspaceView() {
                   onClick={() => { setCreating(false); setNewName(''); setNewDesc('') }}
                   className="px-4 py-2 rounded-xl text-sm text-muted-foreground hover:bg-muted transition-colors"
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </button>
                 <button
                   onClick={handleCreate}
@@ -175,7 +178,7 @@ export function WorkspaceView() {
                   {saving ? (
                     <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                   ) : (
-                    'Create'
+                    t('common.create')
                   )}
                 </button>
               </div>
@@ -205,15 +208,15 @@ export function WorkspaceView() {
           <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-violet-100 to-indigo-100 dark:from-violet-900/30 dark:to-indigo-900/30 flex items-center justify-center mb-4">
             <Users className="w-8 h-8 text-violet-400" />
           </div>
-          <h3 className="text-lg font-semibold text-foreground">No workspaces yet</h3>
+          <h3 className="text-lg font-semibold text-foreground">{t('workspace.noWorkspaces')}</h3>
           <p className="text-sm text-muted-foreground mt-2 max-w-sm">
-            Create a workspace to collaborate on video annotations with others. Invite team members by email and share videos.
+            {t('workspace.noWorkspacesDesc')}
           </p>
           <button
             onClick={() => setCreating(true)}
             className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-violet-600 text-white text-sm font-medium hover:bg-violet-700 transition-colors"
           >
-            <Plus className="w-4 h-4" /> Create your first workspace
+            <Plus className="w-4 h-4" /> {t('workspace.createFirstWorkspace')}
           </button>
         </motion.div>
       ) : (
@@ -249,7 +252,7 @@ export function WorkspaceView() {
                         value={editDesc}
                         onChange={(e) => setEditDesc(e.target.value)}
                         onKeyDown={(e) => { if (e.key === 'Enter') handleSaveEdit(); if (e.key === 'Escape') setEditingId(null) }}
-                        placeholder="Description"
+                        placeholder={t('workspace.descriptionLabel')}
                         className="w-full px-3 py-2 rounded-lg border border-violet-200 dark:border-violet-700 bg-white dark:bg-slate-950/50 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500"
                       />
                       <div className="flex gap-1.5 justify-end">
@@ -311,11 +314,11 @@ export function WorkspaceView() {
                       <div className="flex items-center gap-4 text-xs text-muted-foreground mb-3">
                         <span className="inline-flex items-center gap-1.5">
                           <Users className="w-3 h-3 text-violet-400" />
-                          {ws._count?.members ?? 0} member{((ws._count?.members ?? 0) !== 1) ? 's' : ''}
+                          {ws._count?.members ?? 0} {((ws._count?.members ?? 0) !== 1) ? t('common.members') : t('common.member')}
                         </span>
                         <span className="inline-flex items-center gap-1.5">
                           <Video className="w-3 h-3 text-violet-400" />
-                          {ws._count?.videos ?? 0} video{((ws._count?.videos ?? 0) !== 1) ? 's' : ''}
+                          {ws._count?.videos ?? 0} {((ws._count?.videos ?? 0) !== 1) ? t('common.videos') : t('common.video')}
                         </span>
                       </div>
 
@@ -328,7 +331,7 @@ export function WorkspaceView() {
                             </span>
                           </div>
                           <span className="text-[11px] text-muted-foreground">
-                            {ws.owner?.name || 'Unknown'}
+                            {ws.owner?.name || t('common.unknown')}
                           </span>
                         </div>
 
@@ -337,7 +340,7 @@ export function WorkspaceView() {
                           onClick={() => openWorkspace(ws)}
                           className="inline-flex items-center gap-1 text-xs font-medium text-violet-600 dark:text-violet-400 hover:text-violet-800 dark:hover:text-violet-200 transition-colors"
                         >
-                          Open
+                          {t('workspace.open')}
                           <ChevronRight className="w-3.5 h-3.5" />
                         </button>
                       </div>
@@ -368,11 +371,11 @@ export function WorkspaceView() {
               <Sparkles className="w-4 h-4 text-violet-500" />
             </div>
             <div>
-              <h3 className="text-sm font-medium text-foreground mb-1">Collaboration Tips</h3>
+              <h3 className="text-sm font-medium text-foreground mb-1">{t('workspace.collaborationTips')}</h3>
               <ul className="text-xs text-muted-foreground space-y-1">
-                <li>Invite teammates by email to collaborate on annotations</li>
-                <li>Assign roles: <strong>Admins</strong> can invite members and add videos; <strong>Members</strong> can annotate and comment</li>
-                <li>Use the comment threads on annotations to discuss specific moments</li>
+                <li>{t('workspace.tip1')}</li>
+                <li>{t('workspace.tip2')}</li>
+                <li>{t('workspace.tip3')}</li>
               </ul>
             </div>
           </div>

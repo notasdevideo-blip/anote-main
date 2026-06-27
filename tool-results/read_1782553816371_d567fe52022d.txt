@@ -1,0 +1,837 @@
+     1→     1→'use client'
+     2→     2→
+     3→     3→import { useState, useEffect, useRef, useCallback } from 'react'
+     4→     4→import { motion, AnimatePresence } from 'framer-motion'
+     5→     5→import {
+     6→     6→  Pencil,
+     7→     7→  Trash2,
+     8→     8→  Check,
+     9→     9→  X,
+    10→    10→  ListPlus,
+    11→    11→  Film,
+    12→    12→  Link2,
+    13→    13→  Play,
+    14→    14→  Clock,
+    15→    15→  Copy,
+    16→    16→  ArrowRight,
+    17→    17→  EyeOff,
+    18→    18→} from 'lucide-react'
+    19→    19→import { TimestampBadge } from './TimestampBadge'
+    20→    20→import { AnnotationContextMenu, type ContextMenuAction } from './AnnotationContextMenu'
+    21→    21→import { parseTimeLabel } from './TimeRangeInput'
+    22→    22→import { CommentThread } from './CommentThread'
+    23→    23→import { AddToPlaylistPopover } from './AddToPlaylistPopover'
+    24→    24→import { apiFetch, formatTimestamp } from '@/lib/api'
+    25→    25→import { getCategoryDef } from '@/lib/categories'
+    26→    26→import { CategoryPicker } from './CategoryPicker'
+    27→    27→import { cn } from '@/lib/utils'
+    28→    28→
+    29→    29→interface AnnotationItemProps {
+    30→    30→  id: string
+    31→    31→  content: string
+    32→    32→  category?: string | null
+    33→    33→  timestamp: number
+    34→    34→  endTime?: number | null
+    35→    35→  commentCount?: number
+    36→    36→  videoId?: string
+    37→    37→  onTimestampClick?: () => void
+    38→    38→  /** Combined save: content + times + category in a single API call */
+    39→    39→  onSave?: (id: string, data: { content: string; timestamp: number; endTime: number | null; category?: string | null }) => void
+    40→    40→  /** Quick inline time edit from the TimestampBadge (separate from full edit) */
+    41→    41→  onTimeChange?: (id: string, start: number, end: number | null) => void
+    42→    42→  onDelete?: (id: string) => void
+    43→    43→  /** Hide another user's annotation from the current user's space */
+    44→    44→  onHide?: (id: string) => void
+    45→    45→  /** Whether this annotation belongs to the current user */
+    46→    46→  isOwn?: boolean
+    47→    47→  onClipCreated?: (clipToken: string) => void
+    48→    48→  readOnly?: boolean
+    49→    49→  currentTime?: number
+    50→    50→  className?: string
+    51→    51→  /** Context menu position + annotationId, or null to hide */
+    52→    52→  contextMenuState?: { annotationId: string; x: number; y: number } | null
+    53→    53→  onContextMenu?: (e: React.MouseEvent, annotationId: string) => void
+    54→    54→  onContextMenuClose?: () => void
+    55→    55→}
+    56→    56→
+    57→    57→function toLabel(secs: number): string {
+    58→    58→  const totalSec = Math.round(secs)
+    59→    59→  const m = Math.floor(totalSec / 60)
+    60→    60→  const s = totalSec % 60
+    61→    61→  return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`
+    62→    62→}
+    63→    63→
+    64→    64→function fromLabel(label: string): number | null {
+    65→    65→  const raw = label.trim()
+    66→    66→  if (!raw) return null
+    67→    67→  const parts = raw.split(':')
+    68→    68→  if (parts.length === 2) {
+    69→    69→    const m = parseInt(parts[0], 10)
+    70→    70→    const s = parseInt(parts[1], 10)
+    71→    71→    if (isNaN(m) || isNaN(s) || m < 0 || s < 0 || s > 59) return null
+    72→    72→    return m * 60 + s
+    73→    73→  }
+    74→    74→  if (/^\d{3,4}$/.test(raw)) {
+    75→    75→    const s = parseInt(raw.slice(-2), 10)
+    76→    76→    const m = parseInt(raw.slice(0, -2), 10)
+    77→    77→    if (isNaN(m) || isNaN(s) || s > 59) return null
+    78→    78→    return m * 60 + s
+    79→    79→  }
+    80→    80→  const n = parseInt(raw, 10)
+    81→    81→  if (isNaN(n) || n < 0) return null
+    82→    82→  return n
+    83→    83→}
+    84→    84→
+    85→    85→function formatAsYouType(raw: string): string {
+    86→    86→  const digits = raw.replace(/[^0-9]/g, '')
+    87→    87→  if (digits.length <= 2) return digits
+    88→    88→  return digits.slice(0, -2) + ':' + digits.slice(-2)
+    89→    89→}
+    90→    90→
+    91→    91→export function AnnotationItem({
+    92→    92→  id,
+    93→    93→  content,
+    94→    94→  category,
+    95→    95→  timestamp,
+    96→    96→  endTime,
+    97→    97→  commentCount,
+    98→    98→  videoId,
+    99→    99→  onTimestampClick,
+   100→   100→  onSave,
+   101→   101→  onTimeChange,
+   102→   102→  onDelete,
+   103→   103→  onClipCreated,
+   104→   104→  readOnly = false,
+   105→   105→  currentTime,
+   106→   106→  className,
+   107→   107→  contextMenuState,
+   108→   108→  onContextMenu,
+   109→   109→  onContextMenuClose,
+   110→   110→  isOwn = true,
+   111→   111→  onHide,
+   112→   112→}: AnnotationItemProps) {
+   113→   113→  // ── Core edit state ──
+   114→   114→  const [editing, setEditing] = useState(false)
+   115→   115→  const [editContent, setEditContent] = useState(content)
+   116→   116→  const [editCategory, setEditCategory] = useState<string | null>(category || null)
+   117→   117→  const [editStart, setEditStart] = useState('')
+   118→   118→  const [editEnd, setEditEnd] = useState('')
+   119→   119→  const [timeError, setTimeError] = useState('')
+   120→   120→  const [saving, setSaving] = useState(false)
+   121→   121→
+   122→   122→  // ── Focused field tracking for inline editing ──
+   123→   123→  type EditField = 'text' | 'category' | 'timestamp'
+   124→   124→  const [focusedField, setFocusedField] = useState<EditField | null>(null)
+   125→   125→
+   126→   126→  // ── Other state ──
+   127→   127→  const [showPlaylistPopover, setShowPlaylistPopover] = useState(false)
+   128→   128→  const [clipCreating, setClipCreating] = useState(false)
+   129→   129→  const [clipToken, setClipToken] = useState<string | null>(null)
+   130→   130→  const [clipCopied, setClipCopied] = useState(false)
+   131→   131→  const [textCopied, setTextCopied] = useState(false)
+   132→   132→  const [tagEditing, setTagEditing] = useState(false)
+   133→   133→
+   134→   134→  // ── Refs ──
+   135→   135→  const textareaRef = useRef<HTMLTextAreaElement>(null)
+   136→   136→  const startInputRef = useRef<HTMLInputElement>(null)
+   137→   137→  const endInputRef = useRef<HTMLInputElement>(null)
+   138→   138→  const containerRef = useRef<HTMLDivElement>(null)
+   139→   139→
+   140→   140→  // Sync local state when props change outside edit mode
+   141→   141→  useEffect(() => {
+   142→   142→    if (!editing) {
+   143→   143→      setEditContent(content)
+   144→   144→      setEditCategory(category || null)
+   145→   145→      setEditStart('')
+   146→   146→      setEditEnd('')
+   147→   147→      setTimeError('')
+   148→   148→    }
+   149→   149→  }, [content, category, timestamp, endTime, editing])
+   150→   150→
+   151→   151→  // Auto-resize textarea to fit content
+   152→   152→  useEffect(() => {
+   153→   153→    if (editing && textareaRef.current) {
+   154→   154→      const el = textareaRef.current
+   155→   155→      el.style.height = 'auto'
+   156→   156→      el.style.height = `${el.scrollHeight}px`
+   157→   157→    }
+   158→   158→  }, [editContent, editing])
+   159→   159→
+   160→   160→  // ── Edit lifecycle ──
+   161→   161→  const startEditing = useCallback((focusField: EditField = 'text') => {
+   162→   162→    setEditContent(content)
+   163→   163→    setEditCategory(category || null)
+   164→   164→    setEditStart(toLabel(timestamp))
+   165→   165→    setEditEnd(endTime != null && endTime > timestamp ? toLabel(endTime) : '')
+   166→   166→    setTagEditing(false)
+   167→   167→    setTimeError('')
+   168→   168→    setEditing(true)
+   169→   169→    setFocusedField(focusField)
+   170→   170→  }, [content, category, timestamp, endTime])
+   171→   171→
+   172→   172→  const handleSave = useCallback(() => {
+   173→   173→    const trimmed = editContent.trim()
+   174→   174→    if (!trimmed) return
+   175→   175→
+   176→   176→    const parsedStart = fromLabel(editStart)
+   177→   177→    const newStart = parsedStart ?? Math.round(timestamp)
+   178→   178→    const newEndRaw = editEnd.trim()
+   179→   179→    const newEnd = newEndRaw ? fromLabel(newEndRaw) : null
+   180→   180→
+   181→   181→    // Validate: if end is set it must be after start
+   182→   182→    if (newEnd !== null && newEnd <= newStart) {
+   183→   183→      const sL = toLabel(newStart)
+   184→   184→      const eL = toLabel(newEnd)
+   185→   185→      setTimeError(`Out (${eL}) must be after In (${sL})`)
+   186→   186→      return
+   187→   187→    }
+   188→   188→
+   189→   189→    if (parsedStart === null && editStart.trim() !== '') {
+   190→   190→      setTimeError('Invalid In time')
+   191→   191→      return
+   192→   192→    }
+   193→   193→
+   194→   194→    setTimeError('')
+   195→   195→    setSaving(true)
+   196→   196→    onSave?.(id, { content: trimmed, timestamp: newStart, endTime: newEnd, category: editCategory })
+   197→   197→    // Small delay so the UI doesn't flash before the API responds
+   198→   198→    setTimeout(() => {
+   199→   199→      setSaving(false)
+   200→   200→      setEditing(false)
+   201→   201→      setFocusedField(null)
+   202→   202→    }, 150)
+   203→   203→  }, [editContent, editStart, editEnd, editCategory, id, onSave, timestamp])
+   204→   204→
+   205→   205→  const handleCancel = useCallback(() => {
+   206→   206→    setEditContent(content)
+   207→   207→    setEditStart('')
+   208→   208→    setEditEnd('')
+   209→   209→    setTimeError('')
+   210→   210→    setEditing(false)
+   211→   211→    setFocusedField(null)
+   212→   212→  }, [content])
+   213→   213→
+   214→   214→  // ── Inline field save (for individual field changes that auto-save) ──
+   215→   215→  const handleCategorySave = useCallback((newCat: string | null) => {
+   216→   216→    setEditCategory(newCat)
+   217→   217→    // Auto-save category change immediately
+   218→   218→    const parsedStart = fromLabel(editStart) ?? Math.round(timestamp)
+   219→   219→    const newEndRaw = editEnd.trim()
+   220→   220→    const newEnd = newEndRaw ? fromLabel(newEndRaw) : null
+   221→   221→    onSave?.(id, { content: editContent.trim() || content, timestamp: parsedStart, endTime: newEnd, category: newCat })
+   222→   222→    setFocusedField(null)
+   223→   223→  }, [editStart, editEnd, editContent, content, timestamp, id, onSave])
+   224→   224→
+   225→   225→  const handleTimestampSave = useCallback(() => {
+   226→   226→    const parsedStart = fromLabel(editStart)
+   227→   227→    if (parsedStart === null && editStart.trim() !== '') {
+   228→   228→      setTimeError('Invalid In time')
+   229→   229→      return
+   230→   230→    }
+   231→   231→    const newStart = parsedStart ?? Math.round(timestamp)
+   232→   232→    const newEndRaw = editEnd.trim()
+   233→   233→    const newEnd = newEndRaw ? fromLabel(newEndRaw) : null
+   234→   234→
+   235→   235→    if (newEnd !== null && newEnd <= newStart) {
+   236→   236→      setTimeError(`Out (${toLabel(newEnd)}) must be after In (${toLabel(newStart)})`)
+   237→   237→      return
+   238→   238→    }
+   239→   239→
+   240→   240→    setTimeError('')
+   241→   241→    onSave?.(id, { content: editContent.trim() || content, timestamp: newStart, endTime: newEnd, category: editCategory })
+   242→   242→    setFocusedField(null)
+   243→   243→  }, [editStart, editEnd, editContent, content, timestamp, editCategory, id, onSave])
+   244→   244→
+   245→   245→  // ── Clip / Copy actions ──
+   246→   246→  const handleCreateClip = async () => {
+   247→   247→    if (!videoId || !endTime || endTime <= timestamp) return
+   248→   248→    try {
+   249→   249→      setClipCreating(true)
+   250→   250→      const clip = await apiFetch('/api/clips', {
+   251→   251→        method: 'POST',
+   252→   252→        body: JSON.stringify({
+   253→   253→          annotationId: id,
+   254→   254→          videoId,
+   255→   255→          startTime: timestamp,
+   256→   256→          endTime,
+   257→   257→          title: content.slice(0, 80) || 'Clip',
+   258→   258→          content,
+   259→   259→        }),
+   260→   260→      })
+   261→   261→      setClipToken(clip.token)
+   262→   262→      onClipCreated?.(clip.token)
+   263→   263→    } catch (err) {
+   264→   264→      console.error(err)
+   265→   265→    } finally {
+   266→   266→      setClipCreating(false)
+   267→   267→    }
+   268→   268→  }
+   269→   269→
+   270→   270→  const handleCopyClipLink = async () => {
+   271→   271→    if (!clipToken) return
+   272→   272→    try {
+   273→   273→      await navigator.clipboard.writeText(`${window.location.origin}/clip/${clipToken}`)
+   274→   274→      setClipCopied(true)
+   275→   275→      setTimeout(() => setClipCopied(false), 2000)
+   276→   276→    } catch {}
+   277→   277→  }
+   278→   278→
+   279→   279→  const handleCopyText = async () => {
+   280→   280→    try {
+   281→   281→      await navigator.clipboard.writeText(content)
+   282→   282→      setTextCopied(true)
+   283→   283→      setTimeout(() => setTextCopied(false), 1500)
+   284→   284→    } catch {}
+   285→   285→  }
+   286→   286→
+   287→   287→  const hasSegment = endTime != null && endTime > timestamp
+   288→   288→
+   289→   289→  // ── Context menu ──
+   290→   290→  const contextMenuActions: ContextMenuAction[] = []
+   291→   291→  if (!editing) {
+   292→   292→    if (hasSegment && onTimestampClick) {
+   293→   293→      contextMenuActions.push({
+   294→   294→        key: 'play',
+   295→   295→        label: 'Play segment',
+   296→   296→        icon: Play,
+   297→   297→        onClick: () => { onContextMenuClose?.(); onTimestampClick() },
+   298→   298→      })
+   299→   299→    }
+   300→   300→    if (onTimestampClick) {
+   301→   301→      contextMenuActions.push({
+   302→   302→        key: 'seek',
+   303→   303→        label: hasSegment
+   304→   304→          ? `Seek to ${formatTimestamp(timestamp)}`
+   305→   305→          : 'Jump to timestamp',
+   306→   306→        icon: Clock,
+   307→   307→        onClick: () => { onContextMenuClose?.(); onTimestampClick() },
+   308→   308→        dividerAfter: true,
+   309→   309→      })
+   310→   310→    }
+   311→   311→    if (hasSegment && videoId) {
+   312→   312→      if (clipToken) {
+   313→   313→        contextMenuActions.push({
+   314→   314→          key: 'copy-clip',
+   315→   315→          label: clipCopied ? 'Copied!' : 'Copy clip link',
+   316→   316→          icon: clipCopied ? Check : Link2,
+   317→   317→          onClick: () => { handleCopyClipLink(); setTimeout(() => onContextMenuClose?.(), 300) },
+   318→   318→        })
+   319→   319→      } else {
+   320→   320→        contextMenuActions.push({
+   321→   321→          key: 'create-clip',
+   322→   322→          label: clipCreating ? 'Creating...' : 'Create clip',
+   323→   323→          icon: Film,
+   324→   324→          onClick: () => { onContextMenuClose?.(); handleCreateClip() },
+   325→   325→          disabled: clipCreating,
+   326→   326→        })
+   327→   327→      }
+   328→   328→      contextMenuActions[contextMenuActions.length - 1].dividerAfter = true
+   329→   329→    }
+   330→   330→    contextMenuActions.push({
+   331→   331→      key: 'copy-text',
+   332→   332→      label: textCopied ? 'Copied!' : 'Copy text',
+   333→   333→      icon: textCopied ? Check : Copy,
+   334→   334→      onClick: () => { handleCopyText(); setTimeout(() => onContextMenuClose?.(), 300) },
+   335→   335→    })
+   336→   336→    if (!readOnly) {
+   337→   337→      contextMenuActions.push({
+   338→   338→        key: 'add-playlist',
+   339→   339→        label: 'Add to playlist',
+   340→   340→        icon: ListPlus,
+   341→   341→        onClick: () => { onContextMenuClose?.(); setShowPlaylistPopover(true) },
+   342→   342→        dividerAfter: true,
+   343→   343→      })
+   344→   344→    }
+   345→   345→    if (onSave && !readOnly && isOwn) {
+   346→   346→      contextMenuActions.push({
+   347→   347→        key: 'edit',
+   348→   348→        label: 'Edit',
+   349→   349→        icon: Pencil,
+   350→   350→        onClick: () => { onContextMenuClose?.(); startEditing('text') },
+   351→   351→      })
+   352→   352→    }
+   353→   353→    if (isOwn && onDelete && !readOnly) {
+   354→   354→      contextMenuActions.push({
+   355→   355→        key: 'delete',
+   356→   356→        label: 'Delete',
+   357→   357→        icon: Trash2,
+   358→   358→        onClick: () => { onContextMenuClose?.(); onDelete(id) },
+   359→   359→        destructive: true,
+   360→   360→      })
+   361→   361→    }
+   362→   362→    if (!isOwn && onHide) {
+   363→   363→      contextMenuActions.push({
+   364→   364→        key: 'hide',
+   365→   365→        label: 'Remove from my space',
+   366→   366→        icon: EyeOff,
+   367→   367→        onClick: () => { onContextMenuClose?.(); onHide(id) },
+   368→   368→      })
+   369→   369→    }
+   370→   370→  }
+   371→   371→
+   372→   372→  const clipButton = (
+   373→   373→    <div className="relative">
+   374→   374→      <button
+   375→   375→        onClick={clipToken ? handleCopyClipLink : handleCreateClip}
+   376→   376→        disabled={clipCreating}
+   377→   377→        className={cn(
+   378→   378→          'p-1.5 rounded-lg transition-colors',
+   379→   379→          clipToken
+   380→   380→            ? 'text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-900/30'
+   381→   381→            : 'text-muted-foreground hover:text-violet-600 hover:bg-violet-50 dark:hover:bg-violet-900/30'
+   382→   382→        )}
+   383→   383→        aria-label={clipToken ? 'Copy clip link' : 'Create clip'}
+   384→   384→        title={clipToken ? 'Copy clip link' : 'Create independent clip'}
+   385→   385→      >
+   386→   386→        {clipCreating ? (
+   387→   387→          <div className="w-3.5 h-3.5 border-2 border-violet-300 border-t-violet-600 rounded-full animate-spin" />
+   388→   388→        ) : clipToken ? (
+   389→   389→          <Link2 className="w-3.5 h-3.5" />
+   390→   390→        ) : (
+   391→   391→          <Film className="w-3.5 h-3.5" />
+   392→   392→        )}
+   393→   393→      </button>
+   394→   394→      {clipCopied && (
+   395→   395→        <div className="absolute right-0 top-full mt-1 px-2 py-1 rounded-md bg-foreground text-background text-[10px] font-medium whitespace-nowrap z-10">
+   396→   396→          Link copied!
+   397→   397→        </div>
+   398→   398→      )}
+   399→   399→    </div>
+   400→   400→  )
+   401→   401→
+   402→   402→  const isContextMenuOpen = contextMenuState?.annotationId === id
+   403→   403→
+   404→   404→  // ── Inline timestamp editor (compact row below text) ──
+   405→   405→  const inlineTimestampEditor = (
+   406→   406→    <div className="mt-2 pt-2 border-t border-violet-100 dark:border-violet-800/20">
+   407→   407→      <div className="flex items-center gap-2">
+   408→   408→        <div className="flex items-center gap-1.5">
+   409→   409→          <label className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">In</label>
+   410→   410→          <div className="relative">
+   411→   411→            <input
+   412→   412→              ref={startInputRef}
+   413→   413→              type="text"
+   414→   414→              value={editStart}
+   415→   415→              onChange={(e) => { setEditStart(formatAsYouType(e.target.value)); setTimeError('') }}
+   416→   416→              onKeyDown={(e) => {
+   417→   417→                if (e.key === 'Enter') { e.preventDefault(); endInputRef.current?.focus() }
+   418→   418→                if (e.key === 'Escape') { e.preventDefault(); setFocusedField(null) }
+   419→   419→              }}
+   420→   420→              maxLength={5}
+   421→   421→              placeholder="00:00"
+   422→   422→              className="w-14 px-1.5 py-1 text-xs font-mono font-semibold text-center rounded-md border border-violet-200 dark:border-violet-700 bg-white dark:bg-slate-950 text-violet-700 dark:text-violet-300 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent tabular-nums"
+   423→   423→            />
+   424→   424→            {currentTime != null && (
+   425→   425→              <button
+   426→   426→                type="button"
+   427→   427→                onClick={() => { setEditStart(toLabel(Math.round(currentTime))); setTimeError('') }}
+   428→   428→                className="absolute -right-5 top-1/2 -translate-y-1/2 text-violet-400 hover:text-violet-600 dark:hover:text-violet-300 transition-colors"
+   429→   429→                title="Set to current time"
+   430→   430→              >
+   431→   431→                <Clock className="w-2.5 h-2.5" />
+   432→   432→              </button>
+   433→   433→            )}
+   434→   434→          </div>
+   435→   435→        </div>
+   436→   436→
+   437→   437→        <ArrowRight className="w-3 h-3 text-violet-300 dark:text-violet-600 flex-shrink-0" />
+   438→   438→
+   439→   439→        <div className="flex items-center gap-1.5">
+   440→   440→          <label className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Out</label>
+   441→   441→          <div className="relative">
+   442→   442→            <input
+   443→   443→              ref={endInputRef}
+   444→   444→              type="text"
+   445→   445→              value={editEnd}
+   446→   446→              onChange={(e) => { setEditEnd(formatAsYouType(e.target.value)); setTimeError('') }}
+   447→   447→              onKeyDown={(e) => {
+   448→   448→                if (e.key === 'Enter') { e.preventDefault(); handleTimestampSave() }
+   449→   449→                if (e.key === 'Escape') { e.preventDefault(); setFocusedField(null) }
+   450→   450→              }}
+   451→   451→              maxLength={5}
+   452→   452→              placeholder="--:--"
+   453→   453→              className="w-14 px-1.5 py-1 text-xs font-mono font-semibold text-center rounded-md border border-violet-200 dark:border-violet-700 bg-white dark:bg-slate-950 text-violet-700 dark:text-violet-300 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent tabular-nums placeholder:text-violet-300 dark:placeholder:text-violet-600"
+   454→   454→            />
+   455→   455→            {currentTime != null && (
+   456→   456→              <button
+   457→   457→                type="button"
+   458→   458→                onClick={() => { setEditEnd(toLabel(Math.round(currentTime))); setTimeError('') }}
+   459→   459→                className="absolute -right-5 top-1/2 -translate-y-1/2 text-violet-400 hover:text-violet-600 dark:hover:text-violet-300 transition-colors"
+   460→   460→                title="Set to current time"
+   461→   461→              >
+   462→   462→                <Clock className="w-2.5 h-2.5" />
+   463→   463→              </button>
+   464→   464→            )}
+   465→   465→          </div>
+   466→   466→        </div>
+   467→   467→
+   468→   468→        {/* Live duration */}
+   469→   469→        {(() => {
+   470→   470→          const s = fromLabel(editStart)
+   471→   471→          const e = editEnd.trim() ? fromLabel(editEnd) : null
+   472→   472→          if (s !== null && e !== null && e > s) {
+   473→   473→            const dur = e - s
+   474→   474→            const m = Math.floor(dur / 60)
+   475→   475→            const sec = Math.round(dur % 60)
+   476→   476→            return (
+   477→   477→              <span className="ml-auto text-[10px] font-medium text-violet-500 dark:text-violet-400 tabular-nums">
+   478→   478→                {m > 0 ? `${m}m ` : ''}{sec}s
+   479→   479→              </span>
+   480→   480→            )
+   481→   481→          }
+   482→   482→          return null
+   483→   483→        })()}
+   484→   484→
+   485→   485→        {/* Timestamp save/cancel */}
+   486→   486→        <div className="flex items-center gap-1 ml-1">
+   487→   487→          <button
+   488→   488→            onClick={handleTimestampSave}
+   489→   489→            className="p-1 rounded-md text-violet-500 hover:text-violet-700 hover:bg-violet-100 dark:hover:bg-violet-900/40 transition-colors"
+   490→   490→            title="Save time"
+   491→   491→          >
+   492→   492→            <Check className="w-3 h-3" />
+   493→   493→          </button>
+   494→   494→          <button
+   495→   495→            onClick={() => { setEditStart(toLabel(timestamp)); setEditEnd(endTime != null && endTime > timestamp ? toLabel(endTime) : ''); setTimeError(''); setFocusedField(null) }}
+   496→   496→            className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+   497→   497→            title="Reset time"
+   498→   498→          >
+   499→   499→            <X className="w-3 h-3" />
+   500→   500→          </button>
+   501→   501→        </div>
+   502→   502→      </div>
+   503→   503→
+   504→   504→      {/* Time error */}
+   505→   505→      <AnimatePresence>
+   506→   506→        {timeError && (
+   507→   507→          <motion.p
+   508→   508→            initial={{ opacity: 0, height: 0 }}
+   509→   509→            animate={{ opacity: 1, height: 'auto' }}
+   510→   510→            exit={{ opacity: 0, height: 0 }}
+   511→   511→            className="text-[11px] text-red-500 mt-1.5 flex items-center gap-1"
+   512→   512→          >
+   513→   513→            <svg className="w-3 h-3 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+   514→   514→              <circle cx="12" cy="12" r="10" />
+   515→   515→              <path strokeLinecap="round" d="M12 8v4m0 4h.01" />
+   516→   516→            </svg>
+   517→   517→            {timeError}
+   518→   518→          </motion.p>
+   519→   519→        )}
+   520→   520→      </AnimatePresence>
+   521→   521→    </div>
+   522→   522→  )
+   523→   523→
+   524→   524→  return (
+   525→   525→    <motion.div
+   526→   526→      layout
+   527→   527→      initial={{ opacity: 0, y: 8 }}
+   528→   528→      animate={{ opacity: 1, y: 0 }}
+   529→   529→      exit={{ opacity: 0, y: -8 }}
+   530→   530→      transition={{ duration: 0.2 }}
+   531→   531→      ref={containerRef}
+   532→   532→      className={cn(
+   533→   533→        'group relative p-4 rounded-xl border transition-all duration-200',
+   534→   534→        editing
+   535→   535→          ? 'border-violet-300 dark:border-violet-600/60 bg-white dark:bg-slate-950/60 shadow-lg shadow-violet-500/10 ring-2 ring-violet-200/50 dark:ring-violet-700/30'
+   536→   536→          : 'border-violet-100 dark:border-violet-800/30 bg-white/80 dark:bg-violet-950/20 backdrop-blur-sm hover:border-violet-300 dark:hover:border-violet-600/50 hover:shadow-lg hover:shadow-violet-500/5',
+   537→   537→        className
+   538→   538→      )}
+   539→   539→      onContextMenu={(e) => !editing && onContextMenu?.(e, id)}
+   540→   540→    >
+   541→   541→      <div className="flex items-start gap-3">
+   542→   542→        {/* Left: Timestamp badge */}
+   543→   543→        <div className="flex-shrink-0 mt-0.5">
+   544→   544→          {editing ? (
+   545→   545→            <button
+   546→   546→              onClick={() => setFocusedField(focusedField === 'timestamp' ? null : 'timestamp')}
+   547→   547→              className={cn(
+   548→   548→                'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-mono font-semibold transition-all',
+   549→   549→                focusedField === 'timestamp'
+   550→   550→                  ? 'bg-violet-200 text-violet-800 dark:bg-violet-800/60 dark:text-violet-200 ring-1 ring-violet-400 dark:ring-violet-500'
+   551→   551→                  : 'bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300 hover:bg-violet-200 dark:hover:bg-violet-800/50 cursor-pointer'
+   552→   552→              )}
+   553→   553→              title="Click to edit time"
+   554→   554→            >
+   555→   555→              <svg className="w-3 h-3 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+   556→   556→                <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6l4 2" />
+   557→   557→                <circle cx="12" cy="12" r="9" stroke="currentColor" fill="none" strokeWidth={2} />
+   558→   558→              </svg>
+   559→   559→              <span className="whitespace-nowrap">{editStart || toLabel(timestamp)}</span>
+   560→   560→              {(editEnd || (endTime != null && endTime > timestamp)) && (
+   561→   561→                <>
+   562→   562→                  <span className="text-violet-400 dark:text-violet-500 mx-0.5">&rarr;</span>
+   563→   563→                  <span className="whitespace-nowrap">{editEnd || (endTime ? toLabel(endTime) : '--:--')}</span>
+   564→   564→                </>
+   565→   565→              )}
+   566→   566→            </button>
+   567→   567→          ) : (
+   568→   568→            <TimestampBadge
+   569→   569→              seconds={timestamp}
+   570→   570→              endTime={endTime}
+   571→   571→              onClick={onTimestampClick}
+   572→   572→              editable={!readOnly}
+   573→   573→              currentTime={currentTime}
+   574→   574→              onTimeChange={(start, end) => onTimeChange?.(id, start, end)}
+   575→   575→            />
+   576→   576→          )}
+   577→   577→        </div>
+   578→   578→
+   579→   579→        {/* Center: Content area */}
+   580→   580→        <div className="flex-1 min-w-0">
+   581→   581→          {editing ? (
+   582→   582→            <div className="space-y-2">
+   583→   583→              {/* Inline category — clickable tag that opens picker in place */}
+   584→   584→              <div>
+   585→   585→                <CategoryPicker
+   586→   586→                  value={editCategory}
+   587→   587→                  onChange={(newCat) => {
+   588→   588→                    setEditCategory(newCat)
+   589→   589→                    // Auto-save category immediately
+   590→   590→                    const parsedStart = fromLabel(editStart) ?? Math.round(timestamp)
+   591→   591→                    const newEndRaw = editEnd.trim()
+   592→   592→                    const newEnd = newEndRaw ? fromLabel(newEndRaw) : null
+   593→   593→                    onSave?.(id, { content: editContent.trim() || content, timestamp: parsedStart, endTime: newEnd, category: newCat })
+   594→   594→                  }}
+   595→   595→                />
+   596→   596→              </div>
+   597→   597→
+   598→   598→              {/* Inline text editor — auto-resizing textarea that looks like the original */}
+   599→   599→              <textarea
+   600→   600→                ref={textareaRef}
+   601→   601→                value={editContent}
+   602→   602→                onChange={(e) => setEditContent(e.target.value)}
+   603→   603→                onKeyDown={(e) => {
+   604→   604→                  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+   605→   605→                    e.preventDefault()
+   606→   606→                    handleSave()
+   607→   607→                  }
+   608→   608→                  if (e.key === 'Escape') {
+   609→   609→                    e.preventDefault()
+   610→   610→                    handleCancel()
+   611→   611→                  }
+   612→   612→                }}
+   613→   613→                className="w-full px-0 py-0 text-sm leading-relaxed text-foreground/90 whitespace-pre-wrap break-words bg-transparent border-none focus:outline-none resize-none placeholder:text-muted-foreground/40"
+   614→   614→                placeholder="Add annotation text..."
+   615→   615→                rows={1}
+   616→   616→                autoFocus
+   617→   617→              />
+   618→   618→
+   619→   619→              {/* Inline timestamp editor (toggle-able) */}
+   620→   620→              <AnimatePresence>
+   621→   621→                {focusedField === 'timestamp' && (
+   622→   622→                  <motion.div
+   623→   623→                    initial={{ opacity: 0, height: 0 }}
+   624→   624→                    animate={{ opacity: 1, height: 'auto' }}
+   625→   625→                    exit={{ opacity: 0, height: 0 }}
+   626→   626→                    transition={{ duration: 0.15 }}
+   627→   627→                  >
+   628→   628→                    {inlineTimestampEditor}
+   629→   629→                  </motion.div>
+   630→   630→                )}
+   631→   631→              </AnimatePresence>
+   632→   632→
+   633→   633→              {/* Edit action bar */}
+   634→   634→              <div className="flex items-center gap-2 pt-1">
+   635→   635→                <div className="flex items-center gap-1">
+   636→   636→                  <button
+   637→   637→                    onClick={() => setFocusedField('category')}
+   638→   638→                    className={cn(
+   639→   639→                      'inline-flex items-center gap-1 px-2 py-1 text-[10px] font-medium rounded-md border transition-all',
+   640→   640→                      focusedField === 'category'
+   641→   641→                        ? 'border-violet-300 dark:border-violet-600 bg-violet-50 dark:bg-violet-900/30 text-violet-700 dark:text-violet-300'
+   642→   642→                        : 'border-transparent text-muted-foreground hover:text-violet-600 hover:bg-violet-50 dark:hover:bg-violet-900/30'
+   643→   643→                    )}
+   644→   644→                    title="Change category"
+   645→   645→                  >
+   646→   646→                    <span className="text-[11px]">{editCategory ? getCategoryDef(editCategory).icon : '+'}</span>
+   647→   647→                    Tag
+   648→   648→                  </button>
+   649→   649→                  <button
+   650→   650→                    onClick={() => setFocusedField(focusedField === 'timestamp' ? null : 'timestamp')}
+   651→   651→                    className={cn(
+   652→   652→                      'inline-flex items-center gap-1 px-2 py-1 text-[10px] font-medium rounded-md border transition-all',
+   653→   653→                      focusedField === 'timestamp'
+   654→   654→                        ? 'border-violet-300 dark:border-violet-600 bg-violet-50 dark:bg-violet-900/30 text-violet-700 dark:text-violet-300'
+   655→   655→                        : 'border-transparent text-muted-foreground hover:text-violet-600 hover:bg-violet-50 dark:hover:bg-violet-900/30'
+   656→   656→                    )}
+   657→   657→                    title="Edit timestamp"
+   658→   658→                  >
+   659→   659→                    <Clock className="w-2.5 h-2.5" />
+   660→   660→                    Time
+   661→   661→                  </button>
+   662→   662→                </div>
+   663→   663→
+   664→   664→                <div className="flex items-center gap-1 ml-auto">
+   665→   665→                  <button
+   666→   666→                    onClick={handleCancel}
+   667→   667→                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-lg text-muted-foreground hover:bg-muted transition-colors"
+   668→   668→                  >
+   669→   669→                    <X className="w-3 h-3" /> Discard
+   670→   670→                  </button>
+   671→   671→                  <button
+   672→   672→                    onClick={handleSave}
+   673→   673→                    disabled={saving || !editContent.trim()}
+   674→   674→                    className={cn(
+   675→   675→                      'inline-flex items-center gap-1 px-3 py-1 text-xs font-medium rounded-lg transition-all',
+   676→   676→                      editContent.trim()
+   677→   677→                        ? 'bg-violet-600 text-white hover:bg-violet-700 active:bg-violet-800 shadow-sm shadow-violet-600/25'
+   678→   678→                        : 'bg-violet-200 text-violet-400 dark:bg-violet-900/40 dark:text-violet-600 cursor-not-allowed'
+   679→   679→                    )}
+   680→   680→                  >
+   681→   681→                    {saving ? (
+   682→   682→                      <div className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+   683→   683→                    ) : (
+   684→   684→                      <Check className="w-3 h-3" />
+   685→   685→                    )}
+   686→   686→                    Save
+   687→   687→                  </button>
+   688→   688→                </div>
+   689→   689→              </div>
+   690→   690→
+   691→   691→              {/* Keyboard hint */}
+   692→   692→              <p className="text-[10px] text-muted-foreground/60 flex items-center gap-1.5">
+   693→   693→                <kbd className="px-1 py-0.5 rounded bg-muted/80 text-[9px] font-mono">Ctrl+Enter</kbd>
+   694→   694→                <span>to save</span>
+   695→   695→                <kbd className="ml-1 px-1 py-0.5 rounded bg-muted/80 text-[9px] font-mono">Esc</kbd>
+   696→   696→                <span>to cancel</span>
+   697→   697→              </p>
+   698→   698→            </div>
+   699→   699→          ) : (
+   700→   700→            <>
+   701→   701→              {/* ── View mode ── */}
+   702→   702→              {/* Inline tag — always visible, directly editable on click */}
+   703→   703→              {!readOnly ? (
+   704→   704→                tagEditing ? (
+   705→   705→                  <div className="mb-1.5">
+   706→   706→                    <CategoryPicker
+   707→   707→                      value={category || null}
+   708→   708→                      onChange={(newCat) => {
+   709→   709→                        onSave?.(id, { content, timestamp, endTime: endTime ?? null, category: newCat })
+   710→   710→                        setTagEditing(false)
+   711→   711→                      }}
+   712→   712→                    />
+   713→   713→                  </div>
+   714→   714→                ) : (
+   715→   715→                  <button
+   716→   716→                    type="button"
+   717→   717→                    onClick={() => setTagEditing(true)}
+   718→   718→                    className={cn(
+   719→   719→                      'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium border mb-1.5 transition-all hover:opacity-80',
+   720→   720→                      category
+   721→   721→                        ? (() => { const c = getCategoryDef(category); return `${c.bgColor} ${c.color} ${c.borderColor}` })()
+   722→   722→                        : 'border-dashed border-violet-200 dark:border-violet-700 text-muted-foreground hover:border-violet-400 dark:hover:border-violet-500'
+   723→   723→                    )}
+   724→   724→                  >
+   725→   725→                    {category ? (() => {
+   726→   726→                      const c = getCategoryDef(category)
+   727→   727→                      return <><span className="text-[11px]">{c.icon}</span>{c.shortLabel}</>
+   728→   728→                    })() : (
+   729→   729→                      <><span className="text-muted-foreground/60">+</span>Tag</>
+   730→   730→                    )}
+   731→   731→                  </button>
+   732→   732→                )
+   733→   733→              ) : (
+   734→   734→                category && (
+   735→   735→                  <span className={cn(
+   736→   736→                    'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium border mb-1.5',
+   737→   737→                    (() => { const c = getCategoryDef(category); return `${c.bgColor} ${c.color} ${c.borderColor}` })()
+   738→   738→                  )}>
+   739→   739→                    <span className="text-[11px]">{getCategoryDef(category).icon}</span>
+   740→   740→                    {getCategoryDef(category).shortLabel}
+   741→   741→                  </span>
+   742→   742→                )
+   743→   743→              )}
+   744→   744→              <p className="text-sm leading-relaxed text-foreground/90 whitespace-pre-wrap break-words">
+   745→   745→                {content}
+   746→   746→              </p>
+   747→   747→
+   748→   748→              <CommentThread
+   749→   749→                annotationId={id}
+   750→   750→                commentCount={commentCount}
+   751→   751→                readOnly={readOnly}
+   752→   752→              />
+   753→   753→            </>
+   754→   754→          )}
+   755→   755→        </div>
+   756→   756→
+   757→   757→        {/* Right: Action buttons */}
+   758→   758→        {editing ? (
+   759→   759→          <div className="flex-shrink-0 flex flex-col gap-1">
+   760→   760→            {/* Close edit mode */}
+   761→   761→            <button
+   762→   762→              onClick={handleCancel}
+   763→   763→              className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+   764→   764→              aria-label="Cancel editing"
+   765→   765→              title="Discard changes"
+   766→   766→            >
+   767→   767→              <X className="w-3.5 h-3.5" />
+   768→   768→            </button>
+   769→   769→          </div>
+   770→   770→        ) : !readOnly ? (
+   771→   771→          <div className="flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex gap-1">
+   772→   772→            {hasSegment && clipButton}
+   773→   773→            <div className="relative">
+   774→   774→              <button
+   775→   775→                onClick={() => setShowPlaylistPopover(!showPlaylistPopover)}
+   776→   776→                className="p-1.5 rounded-lg text-muted-foreground hover:text-violet-600 hover:bg-violet-50 dark:hover:bg-violet-900/30 transition-colors"
+   777→   777→                aria-label="Add to playlist"
+   778→   778→              >
+   779→   779→                <ListPlus className="w-3.5 h-3.5" />
+   780→   780→              </button>
+   781→   781→              {showPlaylistPopover && (
+   782→   782→                <AddToPlaylistPopover
+   783→   783→                  annotationId={id}
+   784→   784→                  onClose={() => setShowPlaylistPopover(false)}
+   785→   785→                />
+   786→   786→              )}
+   787→   787→            </div>
+   788→   788→            {onSave && isOwn && (
+   789→   789→              <button
+   790→   790→                onClick={() => startEditing('text')}
+   791→   791→                className="p-1.5 rounded-lg text-muted-foreground hover:text-violet-600 hover:bg-violet-50 dark:hover:bg-violet-900/30 transition-colors"
+   792→   792→                aria-label="Edit annotation"
+   793→   793→              >
+   794→   794→                <Pencil className="w-3.5 h-3.5" />
+   795→   795→              </button>
+   796→   796→            )}
+   797→   797→            {isOwn && onDelete && (
+   798→   798→              <button
+   799→   799→                onClick={() => onDelete(id)}
+   800→   800→                className="p-1.5 rounded-lg text-muted-foreground hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30 transition-colors"
+   801→   801→                aria-label="Delete annotation"
+   802→   802→              >
+   803→   803→                <Trash2 className="w-3.5 h-3.5" />
+   804→   804→              </button>
+   805→   805→            )}
+   806→   806→            {!isOwn && onHide && (
+   807→   807→              <button
+   808→   808→                onClick={() => onHide(id)}
+   809→   809→                className="p-1.5 rounded-lg text-muted-foreground hover:text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-900/30 transition-colors"
+   810→   810→                aria-label="Remove from my space"
+   811→   811→                title="Remove from my space"
+   812→   812→              >
+   813→   813→                <EyeOff className="w-3.5 h-3.5" />
+   814→   814→              </button>
+   815→   815→            )}
+   816→   816→          </div>
+   817→   817→        ) : readOnly && hasSegment ? (
+   818→   818→          <div className="flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+   819→   819→            {clipButton}
+   820→   820→          </div>
+   821→   821→        ) : null}
+   822→   822→      </div>
+   823→   823→
+   824→   824→      {/* Context menu */}
+   825→   825→      <AnimatePresence>
+   826→   826→        {isContextMenuOpen && contextMenuState && (
+   827→   827→          <AnnotationContextMenu
+   828→   828→            x={contextMenuState.x}
+   829→   829→            y={contextMenuState.y}
+   830→   830→            onClose={onContextMenuClose ?? (() => {})}
+   831→   831→            actions={contextMenuActions}
+   832→   832→          />
+   833→   833→        )}
+   834→   834→      </AnimatePresence>
+   835→   835→    </motion.div>
+   836→   836→  )
+   837→   837→}

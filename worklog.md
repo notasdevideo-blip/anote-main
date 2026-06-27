@@ -99,3 +99,33 @@ Stage Summary:
 - Email chips appear with validation, removable via X button or backspace
 - Batch API creates all shares in one request with dedup and permission update handling
 - Result banner shows "X invited, Y permissions updated, Z already shared"
+---
+Task ID: i18n
+Agent: main
+Task: Build PT/EN language switcher module for the entire app
+
+Work Log:
+- Created /src/i18n/en.ts with ~200 translation keys organized by namespace (common, nav, layout, dashboard, annotate, annotationItem, profile, workspace, share, sharePage, userFilter)
+- Created /src/i18n/pt.ts with full Portuguese (PT-PT) translations
+- Created /src/i18n/index.ts with Zustand-based locale store (persisted to localStorage as 'annotube_locale'), useT() hook with template interpolation ({{key}} params)
+- Created /src/components/LanguageSwitcher.tsx - compact globe+dropdown with flag, label, and active indicator
+- Updated Layout.tsx: nav items derived from t(), LanguageSwitcher in both desktop and mobile header, Profile/Sign Out translated
+- Updated Dashboard.tsx: 14 strings replaced
+- Updated AnnotateView.tsx: 40+ strings replaced
+- Updated ProfileView.tsx: 7 strings + locale-aware date formatting (en-US/pt-PT)
+- Updated ProfileHeader.tsx: 7 strings
+- Updated WorkspaceView.tsx: 14 strings
+- Updated WorkspaceDetailView.tsx: 22 strings
+- Updated AnnotationItem.tsx: 30 strings
+- Updated ShareDialog.tsx: 23 strings
+- Updated VideoCard.tsx: 2 strings
+- Updated AnnotationUserFilter.tsx: 3 strings
+- Updated share/[token]/page.tsx: 24 strings
+- Updated app/page.tsx: loading text
+
+Stage Summary:
+- Full i18n module built with EN/PT support
+- LanguageSwitcher added to header (both desktop and mobile)
+- All ~200+ user-facing strings across 13 component files translated
+- Build passes cleanly
+- User preference persisted to localStorage

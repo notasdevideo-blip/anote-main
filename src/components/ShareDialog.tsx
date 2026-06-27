@@ -22,6 +22,7 @@ import {
 import { useAppStore, type VideoShare } from '@/store/useAppStore'
 import { apiFetch } from '@/lib/api'
 import { cn } from '@/lib/utils'
+import { useT } from '@/i18n'
 
 interface ShareDialogProps {
   videoId: string
@@ -40,6 +41,7 @@ function parseEmails(text: string): string[] {
 }
 
 export function ShareDialog({ videoId, open, onClose }: ShareDialogProps) {
+  const { t } = useT()
   const { userId, shares, setShares, addShare, removeShare, updateSharePermission } = useAppStore()
   const [inputValue, setInputValue] = useState('')
   const [emailChips, setEmailChips] = useState<string[]>([])
@@ -150,14 +152,14 @@ export function ShareDialog({ videoId, open, onClose }: ShareDialogProps) {
     let emailsToSend: string[] = []
     if (emailChips.length > 0) {
       if (invalidChips.length > 0) {
-        setError(`Invalid email format: ${invalidChips[0]}${invalidChips.length > 1 ? ` +${invalidChips.length - 1} more` : ''}`)
+        setError(t('share.invalidEmail', { email: invalidChips[0] }))
         return
       }
       emailsToSend = emailChips
     } else if (inputValue.trim()) {
       const email = inputValue.trim().toLowerCase()
       if (!EMAIL_RE.test(email)) {
-        setError('Invalid email format')
+        setError(t('share.invalidEmailShort'))
         return
       }
       emailsToSend = [email]
@@ -207,7 +209,7 @@ export function ShareDialog({ videoId, open, onClose }: ShareDialogProps) {
       // Reload to get fresh list
       await loadShares()
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Failed to invite'
+      const message = err instanceof Error ? err.message : t('share.failedToInvite')
       setError(message)
     } finally {
       setInviteLoading(false)
@@ -295,8 +297,8 @@ export function ShareDialog({ videoId, open, onClose }: ShareDialogProps) {
               <Share2 className="w-4 h-4 text-white" />
             </div>
             <div>
-              <h2 className="text-sm font-semibold text-foreground">Share Video</h2>
-              <p className="text-[11px] text-muted-foreground">Invite collaborators via email</p>
+              <h2 className="text-sm font-semibold text-foreground">{t('share.shareVideo')}</h2>
+              <p className="text-[11px] text-muted-foreground">{t('share.inviteDesc')}</p>
             </div>
           </div>
           <button
@@ -311,10 +313,10 @@ export function ShareDialog({ videoId, open, onClose }: ShareDialogProps) {
           {/* Invite form */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <label className="block text-xs font-medium text-foreground">Invite by email</label>
+              <label className="block text-xs font-medium text-foreground">{t('share.inviteByEmail')}</label>
               {emailChips.length > 0 && (
                 <span className="text-[10px] text-muted-foreground">
-                  {emailChips.length} recipient{emailChips.length !== 1 ? 's' : ''}
+                  {emailChips.length} {t(emailChips.length !== 1 ? 'common.recipients' : 'common.recipient')}
                 </span>
               )}
             </div>
@@ -371,7 +373,7 @@ export function ShareDialog({ videoId, open, onClose }: ShareDialogProps) {
                 onKeyDown={handleKeyDown}
                 onPaste={handlePaste}
                 onBlur={handleBlur}
-                placeholder={emailChips.length === 0 ? 'Type or paste emails (comma, space, or newline separated)' : 'Add more...'}
+                placeholder={emailChips.length === 0 ? t('share.emailPlaceholder') : t('share.addMore')}
                 className="flex-1 min-w-[120px] py-1 px-1 text-sm bg-transparent focus:outline-none placeholder:text-muted-foreground/50"
               />
             </div>
@@ -380,7 +382,7 @@ export function ShareDialog({ videoId, open, onClose }: ShareDialogProps) {
             {emailChips.length > 1 && (
               <p className="text-[10px] text-muted-foreground flex items-center gap-1">
                 <Users className="w-3 h-3" />
-                Press Enter or click Invite to share with all {emailChips.length} recipients
+                {t('share.inviteHint', { count: emailChips.length, recipient: t('common.recipients') })}
               </p>
             )}
 
@@ -397,7 +399,7 @@ export function ShareDialog({ videoId, open, onClose }: ShareDialogProps) {
                 )}
               >
                 <Eye className="w-3 h-3" />
-                Can View
+                {t('share.canView')}
               </button>
               <button
                 type="button"
@@ -410,7 +412,7 @@ export function ShareDialog({ videoId, open, onClose }: ShareDialogProps) {
                 )}
               >
                 <Pencil className="w-3 h-3" />
-                Can Edit
+                {t('share.canEdit')}
               </button>
 
               {/* Invite button */}
@@ -428,17 +430,17 @@ export function ShareDialog({ videoId, open, onClose }: ShareDialogProps) {
                 {inviteLoading ? (
                   <>
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    {emailChips.length > 1 ? 'Inviting...' : 'Inviting...'}
+                    {t('share.inviting')}
                   </>
                 ) : emailChips.length > 1 ? (
                   <>
                     <UserPlus className="w-3.5 h-3.5" />
-                    Invite {emailChips.length}
+                    {t('share.inviteN', { count: emailChips.length })}
                   </>
                 ) : (
                   <>
                     <Plus className="w-3.5 h-3.5" />
-                    Invite
+                    {t('share.inviteOne')}
                   </>
                 )}
               </button>
@@ -470,15 +472,15 @@ export function ShareDialog({ videoId, open, onClose }: ShareDialogProps) {
                 >
                   <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
                   <div className="text-[11px] text-emerald-700 dark:text-emerald-300">
-                    <span className="font-medium">{batchResult.created} invited</span>
+                    <span className="font-medium">{t('share.nInvited', { count: batchResult.created })}</span>
                     {batchResult.updated > 0 && (
                       <span className="ml-1.5">
-                        &middot; {batchResult.updated} permission{batchResult.updated !== 1 ? 's' : ''} updated
+                        &middot; {t('share.permissionsUpdated', { count: batchResult.updated, permission: t(batchResult.updated !== 1 ? 'common.permissions' : 'common.permission') })}
                       </span>
                     )}
                     {batchResult.skipped > 0 && (
                       <span className="ml-1.5 text-emerald-500 dark:text-emerald-400">
-                        &middot; {batchResult.skipped} already shared
+                        &middot; {t('share.alreadyShared', { count: batchResult.skipped })}
                       </span>
                     )}
                   </div>
@@ -503,16 +505,16 @@ export function ShareDialog({ videoId, open, onClose }: ShareDialogProps) {
           ) : shares.length === 0 ? (
             <div className="text-center py-6">
               <Users className="w-8 h-8 text-violet-300 mx-auto mb-2" />
-              <p className="text-xs text-muted-foreground">No collaborators yet</p>
+              <p className="text-xs text-muted-foreground">{t('share.noCollaborators')}</p>
               <p className="text-[10px] text-muted-foreground mt-1">
-                Paste multiple emails at once to invite a group
+                {t('share.noCollaboratorsDesc')}
               </p>
             </div>
           ) : (
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-medium text-foreground">
-                  Collaborators ({shares.length})
+                  {t('share.collaborators', { count: shares.length })}
                 </span>
                 {shares.length > 1 && (
                   <button
@@ -520,7 +522,7 @@ export function ShareDialog({ videoId, open, onClose }: ShareDialogProps) {
                     className="inline-flex items-center gap-1 text-[10px] text-violet-600 dark:text-violet-400 hover:text-violet-800 transition-colors"
                   >
                     {copiedAll ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                    {copiedAll ? 'Copied all' : 'Copy all links'}
+                    {copiedAll ? t('share.copiedAll') : t('share.copyAllLinks')}
                   </button>
                 )}
               </div>
@@ -547,7 +549,7 @@ export function ShareDialog({ videoId, open, onClose }: ShareDialogProps) {
                         {share.sharedWithEmail}
                       </p>
                       <p className="text-[10px] text-muted-foreground">
-                        Invited {new Date(share.createdAt).toLocaleDateString()}
+                        {t('share.invitedDate', { date: new Date(share.createdAt).toLocaleDateString() })}
                       </p>
                     </div>
 
@@ -560,12 +562,12 @@ export function ShareDialog({ videoId, open, onClose }: ShareDialogProps) {
                           ? 'bg-emerald-100 text-emerald-700 border-emerald-300'
                           : 'bg-blue-100 text-blue-700 border-blue-300'
                       )}
-                      title="Click to toggle permission"
+                      title={t('share.togglePermission')}
                     >
                       {share.permission === 'edit' ? (
-                        <><Pencil className="w-2.5 h-2.5" /> Edit</>
+                        <><Pencil className="w-2.5 h-2.5" /> {t('share.canEdit')}</>
                       ) : (
-                        <><Eye className="w-2.5 h-2.5" /> View</>
+                        <><Eye className="w-2.5 h-2.5" /> {t('share.canView')}</>
                       )}
                     </button>
 
@@ -573,7 +575,7 @@ export function ShareDialog({ videoId, open, onClose }: ShareDialogProps) {
                     <button
                       onClick={() => copyToClipboard(getShareLink(share), share.id)}
                       className="p-1.5 rounded-lg text-muted-foreground hover:text-violet-600 hover:bg-violet-50 dark:hover:bg-violet-900/30 transition-colors opacity-0 group-hover:opacity-100"
-                      title="Copy share link"
+                      title={t('share.copyShareLink')}
                     >
                       {copiedIndex === share.id ? (
                         <Check className="w-3.5 h-3.5 text-emerald-500" />
@@ -586,7 +588,7 @@ export function ShareDialog({ videoId, open, onClose }: ShareDialogProps) {
                     <button
                       onClick={() => handleRemoveShare(share.id)}
                       className="p-1.5 rounded-lg text-muted-foreground hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30 transition-colors opacity-0 group-hover:opacity-100"
-                      title="Remove access"
+                      title={t('share.removeAccess')}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -600,9 +602,9 @@ export function ShareDialog({ videoId, open, onClose }: ShareDialogProps) {
           <div className="flex items-start gap-2 p-3 rounded-xl bg-violet-50/50 dark:bg-violet-950/20 border border-violet-100/50 dark:border-violet-800/15">
             <Shield className="w-3.5 h-3.5 text-violet-500 mt-0.5 flex-shrink-0" />
             <div className="text-[10px] text-muted-foreground leading-relaxed">
-              <strong className="text-foreground">View</strong> permission lets collaborators see and comment on annotations.
-              <strong className="text-foreground"> Edit</strong> permission also allows adding, modifying, and deleting annotations.
-              Paste multiple emails separated by commas, spaces, or newlines to invite a group at once.
+              {t('share.viewPermDesc')}
+              {' '}
+              {t('share.editPermDesc')}
             </div>
           </div>
         </div>
