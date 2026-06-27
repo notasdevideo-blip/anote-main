@@ -26,6 +26,7 @@ model User {
   playlists           Playlist[]
   annotationPlaylists  AnnotationPlaylist[]
   clips                Clip[]
+  hiddenAnnotations    HiddenAnnotation[]
 }
 
 model Video {
@@ -81,6 +82,7 @@ model Annotation {
   comments               Comment[]
   annotationPlaylistItems AnnotationPlaylistItem[]
   clips                  Clip[]
+  hiddenBy               HiddenAnnotation[]
 }
 
 model Comment {
@@ -193,4 +195,16 @@ model Clip {
   video      Video    @relation(fields: [videoId], references: [id], onDelete: Cascade)
   user       User     @relation(fields: [userId], references: [id])
   annotation Annotation? @relation(fields: [annotationId], references: [id], onDelete: SetNull)
+}
+
+model HiddenAnnotation {
+  id           String   @id @default(cuid())
+  userId       String
+  annotationId String
+  createdAt    DateTime @default(now())
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  annotation Annotation @relation(fields: [annotationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, annotationId])
 }

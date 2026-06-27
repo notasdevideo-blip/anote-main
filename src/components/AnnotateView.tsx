@@ -398,6 +398,15 @@ export function AnnotateView() {
     }
   }
 
+  const handleHideAnnotation = async (id: string) => {
+    try {
+      await apiFetch(`/api/annotations/${id}/hide`, { method: 'POST' })
+      setCurrentAnnotations(currentAnnotations.filter((a) => a.id !== id))
+    } catch (err) {
+      console.error(err)
+    }
+  }
+
   // When navigating away from annotate view, clear shared permission
   useEffect(() => {
     return () => setSharedVideoPermission(null)
@@ -1130,6 +1139,8 @@ export function AnnotateView() {
                           onSave={isReadOnly ? undefined : handleSaveAnnotation}
                           onTimeChange={isReadOnly ? undefined : handleTimeChange}
                           onDelete={isReadOnly ? undefined : handleDeleteAnnotation}
+                          onHide={isReadOnly ? undefined : handleHideAnnotation}
+                          isOwn={annotation.userId === userId}
                           readOnly={isReadOnly}
                           currentTime={currentTime}
                           contextMenuState={contextMenu}

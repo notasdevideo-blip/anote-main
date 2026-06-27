@@ -47,6 +47,17 @@ export async function GET(
 
   const { video } = share
 
+  // Filter out annotations the current user has hidden from their space
+  let visibleAnnotations = video.annotations
+  if (userId) {
+    const hiddenIds = await db.hiddenAnnotation.findMany({
+      where: { userId, annotation: { videoId: video.id } },
+      select: { annotationId: true },
+    })
+    const hiddenSet = new Set(hiddenIds.map((h) => h.annotationId))
+    visibleAnnotations = video.annotations.filter((a) => !hiddenSet.has(a.id))
+  }
+
   return NextResponse.json({
     share: {
       id: share.id,
@@ -65,7 +76,7 @@ export async function GET(
       thumbnailUrl: video.thumbnailUrl,
       filePath: video.filePath,
       createdAt: video.createdAt,
-      annotations: video.annotations.map((a) => ({
+      annotations: visibleAnnotations.map((a) => ({
         id: a.id,
         content: a.content,
         category: a.category,

@@ -14,6 +14,7 @@ import {
   Clock,
   Copy,
   ArrowRight,
+  EyeOff,
 } from 'lucide-react'
 import { TimestampBadge } from './TimestampBadge'
 import { AnnotationContextMenu, type ContextMenuAction } from './AnnotationContextMenu'
@@ -39,6 +40,10 @@ interface AnnotationItemProps {
   /** Quick inline time edit from the TimestampBadge (separate from full edit) */
   onTimeChange?: (id: string, start: number, end: number | null) => void
   onDelete?: (id: string) => void
+  /** Hide another user's annotation from the current user's space */
+  onHide?: (id: string) => void
+  /** Whether this annotation belongs to the current user */
+  isOwn?: boolean
   onClipCreated?: (clipToken: string) => void
   readOnly?: boolean
   currentTime?: number
@@ -102,6 +107,8 @@ export function AnnotationItem({
   contextMenuState,
   onContextMenu,
   onContextMenuClose,
+  isOwn = true,
+  onHide,
 }: AnnotationItemProps) {
   // ── Core edit state ──
   const [editing, setEditing] = useState(false)
@@ -335,7 +342,7 @@ export function AnnotationItem({
         dividerAfter: true,
       })
     }
-    if (onSave && !readOnly) {
+    if (onSave && !readOnly && isOwn) {
       contextMenuActions.push({
         key: 'edit',
         label: 'Edit',
@@ -343,13 +350,21 @@ export function AnnotationItem({
         onClick: () => { onContextMenuClose?.(); startEditing('text') },
       })
     }
-    if (onDelete && !readOnly) {
+    if (isOwn && onDelete && !readOnly) {
       contextMenuActions.push({
         key: 'delete',
         label: 'Delete',
         icon: Trash2,
         onClick: () => { onContextMenuClose?.(); onDelete(id) },
         destructive: true,
+      })
+    }
+    if (!isOwn && onHide) {
+      contextMenuActions.push({
+        key: 'hide',
+        label: 'Remove from my space',
+        icon: EyeOff,
+        onClick: () => { onContextMenuClose?.(); onHide(id) },
       })
     }
   }
@@ -770,7 +785,7 @@ export function AnnotationItem({
                 />
               )}
             </div>
-            {onSave && (
+            {onSave && isOwn && (
               <button
                 onClick={() => startEditing('text')}
                 className="p-1.5 rounded-lg text-muted-foreground hover:text-violet-600 hover:bg-violet-50 dark:hover:bg-violet-900/30 transition-colors"
@@ -779,13 +794,23 @@ export function AnnotationItem({
                 <Pencil className="w-3.5 h-3.5" />
               </button>
             )}
-            {onDelete && (
+            {isOwn && onDelete && (
               <button
                 onClick={() => onDelete(id)}
                 className="p-1.5 rounded-lg text-muted-foreground hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30 transition-colors"
                 aria-label="Delete annotation"
               >
                 <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            )}
+            {!isOwn && onHide && (
+              <button
+                onClick={() => onHide(id)}
+                className="p-1.5 rounded-lg text-muted-foreground hover:text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-900/30 transition-colors"
+                aria-label="Remove from my space"
+                title="Remove from my space"
+              >
+                <EyeOff className="w-3.5 h-3.5" />
               </button>
             )}
           </div>

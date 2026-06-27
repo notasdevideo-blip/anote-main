@@ -338,6 +338,24 @@ export default function SharedVideoPage() {
     }
   }
 
+  const handleHideAnnotation = async (id: string) => {
+    try {
+      await apiFetch(`/api/annotations/${id}/hide`, { method: 'POST' })
+      setShareData((prev) => {
+        if (!prev) return prev
+        return {
+          ...prev,
+          video: {
+            ...prev.video,
+            annotations: prev.video.annotations.filter((a) => a.id !== id),
+          },
+        }
+      })
+    } catch (err) {
+      console.error(err)
+    }
+  }
+
   const handleExport = (format: ExportFormat) => {
     if (!shareData) return
     exportAnnotations(shareData.video.title, shareData.video.youtubeId, annotations, format)
@@ -670,9 +688,11 @@ export default function SharedVideoPage() {
                             commentCount={annotation._count?.comments}
                             videoId={video.id}
                             onTimestampClick={() => handleSegmentPlay(annotation)}
-                            onSave={canEdit ? handleSaveAnnotation : undefined}
-                            onTimeChange={canEdit ? handleTimeChange : undefined}
-                            onDelete={canEdit ? handleDeleteAnnotation : undefined}
+                            onSave={canEdit && annotation.userId === userId ? handleSaveAnnotation : undefined}
+                            onTimeChange={canEdit && annotation.userId === userId ? handleTimeChange : undefined}
+                            onDelete={canEdit && annotation.userId === userId ? handleDeleteAnnotation : undefined}
+                            onHide={handleHideAnnotation}
+                            isOwn={annotation.userId === userId}
                             readOnly={!canEdit}
                             currentTime={currentTime}
                             contextMenuState={contextMenu}

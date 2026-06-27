@@ -49,7 +49,14 @@ export async function GET(
     return NextResponse.json({ error: 'Access denied' }, { status: 403 })
   }
 
-  // For shared videos, return ALL annotations on the video (from all users)
+  // For shared videos, return ALL annotations on the video (from all users),
+  // excluding ones the current user has hidden from their space
+  const hiddenIds = await db.hiddenAnnotation.findMany({
+    where: { userId, annotation: { videoId } },
+    select: { annotationId: true },
+  })
+  const hiddenSet = new Set(hiddenIds.map((h) => h.annotationId))
+
   const annotations = await db.annotation.findMany({
     where: { videoId },
     include: {
@@ -59,7 +66,10 @@ export async function GET(
     orderBy: { timestamp: 'asc' },
   })
 
-  return NextResponse.json(annotations)
+  // Filter out hidden annotations
+  const visible = annotations.filter((a) => !hiddenSet.has(a.id))
+
+  return NextResponse.json(visible)
 }
 
 export async function POST(

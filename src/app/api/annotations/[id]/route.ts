@@ -4,42 +4,12 @@ import { NextRequest, NextResponse } from 'next/server'
 async function canEditAnnotation(annotationId: string, userId: string): Promise<boolean> {
   const annotation = await db.annotation.findUnique({
     where: { id: annotationId },
-    select: { userId: true, videoId: true },
+    select: { userId: true },
   })
   if (!annotation) return false
 
-  // Owner of annotation
-  if (annotation.userId === userId) return true
-
-  // Owner of video
-  const video = await db.video.findUnique({ where: { id: annotation.videoId } })
-  if (video && video.userId === userId) return true
-
-  // Shared with edit permission
-  const user = await db.user.findUnique({ where: { id: userId } })
-  if (!user) return false
-  const share = await db.videoShare.findFirst({
-    where: {
-      videoId: annotation.videoId,
-      sharedWithEmail: user.email,
-      permission: 'edit',
-      isActive: true,
-    },
-    select: { id: true },
-  })
-  if (share) return true
-
-  // Workspace member access
-  if (video?.workspaceId) {
-    const wsMember = await db.workspaceMember.findUnique({
-      where: { workspaceId_userId: { workspaceId: video.workspaceId, userId } },
-    })
-    if (wsMember) return true
-    const ws = await db.workspace.findUnique({ where: { id: video.workspaceId } })
-    if (ws?.ownerId === userId) return true
-  }
-
-  return false
+  // Only the annotation owner can edit/delete their own annotations
+  return annotation.userId === userId
 }
 
 export async function PUT(
