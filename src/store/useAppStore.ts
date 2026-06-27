@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 
-export type View = 'dashboard' | 'annotate' | 'profile' | 'workspace'
+export type View = 'dashboard' | 'annotate' | 'workspace'
 
 export interface PlaylistVideoItem {
   id: string

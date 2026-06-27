@@ -11,7 +11,6 @@ import {
   Menu,
   X,
   LogOut,
-  Settings,
   ChevronDown,
 } from 'lucide-react'
 import { useAppStore, type View } from '@/store/useAppStore'
@@ -24,17 +23,15 @@ interface LayoutProps {
 }
 
 const navViews: View[] = ['dashboard', 'annotate', 'workspace']
-const navIcons: Record<View, React.ReactNode> = {
+const navIcons: Record<string, React.ReactNode> = {
   dashboard: <LayoutDashboard className="w-4 h-4" />,
   annotate: <PenLine className="w-4 h-4" />,
   workspace: <Users className="w-4 h-4" />,
-  profile: <Settings className="w-4 h-4" />,
 }
-const navKeys: Record<View, string> = {
+const navKeys: Record<string, string> = {
   dashboard: 'nav.dashboard',
   annotate: 'nav.newAnnotation',
   workspace: 'nav.workspaces',
-  profile: 'nav.profile',
 }
 
 export function Layout({ children }: LayoutProps) {
@@ -161,13 +158,6 @@ export function Layout({ children }: LayoutProps) {
                   </div>
                   <div className="p-1">
                     <button
-                      onClick={() => { handleNav('profile'); setUserMenuOpen(false) }}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm text-muted-foreground hover:text-foreground hover:bg-violet-50 dark:hover:bg-violet-950/30 transition-colors"
-                    >
-                      <Settings className="w-4 h-4" />
-                      {t('nav.profile')}
-                    </button>
-                    <button
                       onClick={handleSignOut}
                       className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20 transition-colors"
                     >
@@ -247,18 +237,7 @@ export function Layout({ children }: LayoutProps) {
                     {item.label}
                   </button>
                 ))}
-                <button
-                  onClick={() => handleNav('profile')}
-                  className={cn(
-                    'w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200',
-                    view === 'profile'
-                      ? 'bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-300'
-                      : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
-                  )}
-                >
-                  <Settings className="w-4 h-4" />
-                  {t('nav.profile')}
-                </button>
+
               </nav>
               <div className="px-3 pb-3 border-t border-violet-100/60 dark:border-violet-800/15 pt-2">
                 <button

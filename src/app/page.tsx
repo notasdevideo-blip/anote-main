@@ -6,7 +6,6 @@ import { apiFetch } from '@/lib/api'
 import { Layout } from '@/components/Layout'
 import { Dashboard } from '@/components/Dashboard'
 import { AnnotateView } from '@/components/AnnotateView'
-import { ProfileView } from '@/components/ProfileView'
 import { WorkspaceView } from '@/components/WorkspaceView'
 import { WorkspaceDetailView } from '@/components/WorkspaceDetailView'
 import { useT } from '@/i18n'
@@ -74,7 +73,6 @@ export default function Home() {
     <Layout>
       {view === 'dashboard' && <Dashboard />}
       {view === 'annotate' && <AnnotateView />}
-      {view === 'profile' && <ProfileView />}
       {view === 'workspace' && (currentWorkspace ? <WorkspaceDetailView /> : <WorkspaceView />)}
     </Layout>
   )
