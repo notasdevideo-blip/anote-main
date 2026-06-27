@@ -22,6 +22,11 @@ export function VideoCard({ video, onClick, onDelete, index = 0 }: VideoCardProp
       className="group relative flex flex-col overflow-hidden rounded-2xl border border-violet-100 dark:border-violet-800/30 bg-white dark:bg-violet-950/20 backdrop-blur-sm cursor-pointer transition-shadow duration-300 hover:shadow-xl hover:shadow-violet-500/10"
       onClick={onClick}
     >
+      <div className="px-4 pt-4 pb-2">
+        <h3 className="text-sm font-semibold text-foreground leading-snug line-clamp-2">
+          {video.title}
+        </h3>
+      </div>
       <div className="relative aspect-video overflow-hidden bg-muted">
         {video.thumbnailUrl ? (
           <img
@@ -36,7 +41,6 @@ export function VideoCard({ video, onClick, onDelete, index = 0 }: VideoCardProp
             </svg>
           </div>
         )}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent" />
         {onDelete && (
           <button
             onClick={(e) => {
@@ -49,9 +53,6 @@ export function VideoCard({ video, onClick, onDelete, index = 0 }: VideoCardProp
             <Trash2 className="w-3.5 h-3.5" />
           </button>
         )}
-        <h3 className="absolute bottom-0 left-0 right-0 p-3 pt-8 text-sm font-semibold text-white leading-snug line-clamp-2">
-          {video.title}
-        </h3>
       </div>
       <div className="flex items-center justify-between px-4 py-2.5">
         <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
