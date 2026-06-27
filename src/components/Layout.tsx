@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   LayoutDashboard,
@@ -10,6 +10,9 @@ import {
   Users,
   Menu,
   X,
+  LogOut,
+  Settings,
+  ChevronDown,
 } from 'lucide-react'
 import { useAppStore, type View } from '@/store/useAppStore'
 import { cn } from '@/lib/utils'
@@ -22,12 +25,29 @@ const navItems: { view: View; label: string; icon: React.ReactNode }[] = [
   { view: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
   { view: 'annotate', label: 'New Annotation', icon: <PenLine className="w-4 h-4" /> },
   { view: 'workspace', label: 'Workspaces', icon: <Users className="w-4 h-4" /> },
-  { view: 'profile', label: 'Profile', icon: <User className="w-4 h-4" /> },
 ]
 
 export function Layout({ children }: LayoutProps) {
-  const { view, setView, currentWorkspace } = useAppStore()
+  const { view, setView, currentWorkspace, user } = useAppStore()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [userMenuOpen, setUserMenuOpen] = useState(false)
+  const userMenuRef = useRef<HTMLDivElement>(null)
+
+  // Close user menu on outside click
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
+        setUserMenuOpen(false)
+      }
+    }
+    if (userMenuOpen) document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [userMenuOpen])
+
+  const handleSignOut = () => {
+    localStorage.removeItem('annotube_user_id')
+    window.location.reload()
+  }
 
   const handleNav = (v: View) => {
     setView(v)
@@ -80,19 +100,82 @@ export function Layout({ children }: LayoutProps) {
             ))}
           </nav>
 
-          {/* Page title (desktop) */}
-          <div className="hidden md:block ml-auto">
-            <h2 className="text-xs font-medium text-muted-foreground capitalize">
+          {/* User menu (desktop) */}
+          <div className="hidden md:flex items-center gap-2 ml-auto" ref={userMenuRef}>
+            <h2 className="text-xs font-medium text-muted-foreground capitalize mr-1">
               {view === 'workspace' && currentWorkspace ? currentWorkspace.name : view}
             </h2>
+            <button
+              onClick={() => setUserMenuOpen(!userMenuOpen)}
+              className={cn(
+                'relative flex items-center gap-2 pl-2.5 pr-2 py-1 rounded-xl text-sm font-medium transition-all duration-200',
+                userMenuOpen
+                  ? 'bg-violet-100 dark:bg-violet-900/30 text-violet-700 dark:text-violet-300'
+                  : 'text-muted-foreground hover:text-foreground hover:bg-violet-50 dark:hover:bg-violet-950/30'
+              )}
+              aria-label="User menu"
+              aria-expanded={userMenuOpen}
+            >
+              <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-violet-500 to-purple-600 flex items-center justify-center shadow-sm shadow-violet-500/20">
+                {user?.avatar ? (
+                  <img src={user.avatar} alt={user.name} className="w-full h-full rounded-lg object-cover" />
+                ) : (
+                  <User className="w-3.5 h-3.5 text-white" />
+                )}
+              </div>
+              <span className="max-w-[120px] truncate hidden lg:inline">{user?.name}</span>
+              <ChevronDown className={cn('w-3.5 h-3.5 transition-transform duration-200', userMenuOpen && 'rotate-180')} />
+            </button>
+
+            {/* Dropdown */}
+            <AnimatePresence>
+              {userMenuOpen && (
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.95, y: -4 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.95, y: -4 }}
+                  transition={{ duration: 0.15 }}
+                  className="absolute right-4 md:right-6 top-[52px] w-52 rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white dark:bg-slate-900 shadow-lg shadow-black/5 dark:shadow-black/20 overflow-hidden z-50"
+                >
+                  {/* User info header */}
+                  <div className="px-3 py-2.5 border-b border-violet-50 dark:border-violet-800/20">
+                    <p className="text-sm font-semibold text-foreground truncate">{user?.name}</p>
+                    <p className="text-xs text-muted-foreground truncate mt-0.5">{user?.email}</p>
+                  </div>
+                  <div className="p-1">
+                    <button
+                      onClick={() => { handleNav('profile'); setUserMenuOpen(false) }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm text-muted-foreground hover:text-foreground hover:bg-violet-50 dark:hover:bg-violet-950/30 transition-colors"
+                    >
+                      <Settings className="w-4 h-4" />
+                      Profile
+                    </button>
+                    <button
+                      onClick={handleSignOut}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20 transition-colors"
+                    >
+                      <LogOut className="w-4 h-4" />
+                      Sign Out
+                    </button>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
 
-          {/* Mobile menu toggle */}
+          {/* Mobile menu toggle (with avatar) */}
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="md:hidden ml-auto p-2 rounded-lg hover:bg-violet-50 dark:hover:bg-violet-950/30 transition-colors"
+            className="md:hidden ml-auto flex items-center gap-2 p-1.5 rounded-xl hover:bg-violet-50 dark:hover:bg-violet-950/30 transition-colors"
             aria-label="Toggle menu"
           >
+            <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-violet-500 to-purple-600 flex items-center justify-center shadow-sm shadow-violet-500/20">
+              {user?.avatar ? (
+                <img src={user.avatar} alt={user.name} className="w-full h-full rounded-lg object-cover" />
+              ) : (
+                <User className="w-3.5 h-3.5 text-white" />
+              )}
+            </div>
             {mobileMenuOpen ? (
               <X className="w-5 h-5 text-foreground" />
             ) : (
@@ -111,7 +194,24 @@ export function Layout({ children }: LayoutProps) {
               transition={{ duration: 0.2 }}
               className="md:hidden overflow-hidden border-t border-violet-100/60 dark:border-violet-800/15 bg-white/95 dark:bg-slate-950/95 backdrop-blur-xl"
             >
-              <nav className="px-3 py-2 space-y-1" role="navigation" aria-label="Mobile navigation">
+              {/* Mobile user info */}
+              <div className="px-3 pt-3 pb-2 border-b border-violet-100/60 dark:border-violet-800/15 mb-2">
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-500 to-purple-600 flex items-center justify-center shadow-sm shadow-violet-500/20">
+                    {user?.avatar ? (
+                      <img src={user.avatar} alt={user.name} className="w-full h-full rounded-xl object-cover" />
+                    ) : (
+                      <User className="w-4 h-4 text-white" />
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-foreground truncate">{user?.name}</p>
+                    <p className="text-xs text-muted-foreground truncate">{user?.email}</p>
+                  </div>
+                </div>
+              </div>
+
+              <nav className="px-3 pb-2 space-y-1" role="navigation" aria-label="Mobile navigation">
                 {navItems.map((item) => (
                   <button
                     key={item.view}
@@ -127,7 +227,28 @@ export function Layout({ children }: LayoutProps) {
                     {item.label}
                   </button>
                 ))}
+                <button
+                  onClick={() => handleNav('profile')}
+                  className={cn(
+                    'w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200',
+                    view === 'profile'
+                      ? 'bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-300'
+                      : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
+                  )}
+                >
+                  <Settings className="w-4 h-4" />
+                  Profile
+                </button>
               </nav>
+              <div className="px-3 pb-3 border-t border-violet-100/60 dark:border-violet-800/15 pt-2">
+                <button
+                  onClick={handleSignOut}
+                  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20 transition-colors"
+                >
+                  <LogOut className="w-4 h-4" />
+                  Sign Out
+                </button>
+              </div>
             </motion.div>
           )}
         </AnimatePresence>
