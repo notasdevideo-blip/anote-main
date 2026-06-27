@@ -36,7 +36,7 @@ export function VideoCard({ video, onClick, onDelete, index = 0 }: VideoCardProp
             </svg>
           </div>
         )}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent" />
         {onDelete && (
           <button
             onClick={(e) => {
@@ -49,18 +49,16 @@ export function VideoCard({ video, onClick, onDelete, index = 0 }: VideoCardProp
             <Trash2 className="w-3.5 h-3.5" />
           </button>
         )}
-      </div>
-      <div className="flex flex-col flex-1 p-4 gap-2">
-        <h3 className="text-sm font-semibold text-foreground leading-snug line-clamp-2">
+        <h3 className="absolute bottom-0 left-0 right-0 p-3 pt-8 text-sm font-semibold text-white leading-snug line-clamp-2">
           {video.title}
         </h3>
-        <div className="mt-auto flex items-center justify-between">
-          <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-            <MessageSquare className="w-3.5 h-3.5" />
-            {video._count.annotations} annotation{video._count.annotations !== 1 ? 's' : ''}
-          </span>
-          <span className="text-xs text-muted-foreground">{timeAgo(video.updatedAt)}</span>
-        </div>
+      </div>
+      <div className="flex items-center justify-between px-4 py-2.5">
+        <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+          <MessageSquare className="w-3.5 h-3.5" />
+          {video._count.annotations} annotation{video._count.annotations !== 1 ? 's' : ''}
+        </span>
+        <span className="text-xs text-muted-foreground">{timeAgo(video.updatedAt)}</span>
       </div>
     </motion.div>
   )
