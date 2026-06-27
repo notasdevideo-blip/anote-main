@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Plus, Search, PlayCircle, TrendingUp, Sparkles, Users, Eye, Pencil, ExternalLink, FileText, X, Loader2 } from 'lucide-react'
+import { Plus, Search, PlayCircle, Sparkles, Users, Eye, Pencil, ExternalLink, FileText, X, Loader2 } from 'lucide-react'
 import { useAppStore, type VideoWithCounts } from '@/store/useAppStore'
 import { apiFetch, formatTimestamp, timeAgo } from '@/lib/api'
 import { VideoCard } from '@/components/VideoCard'
@@ -141,11 +141,6 @@ export function Dashboard() {
       if (debounceRef.current) clearTimeout(debounceRef.current)
     }
   }, [search])
-
-  const recentAnnotations = videos
-    .flatMap((v) => (v.annotations || []).map((a) => ({ ...a, videoTitle: v.title, youtubeId: v.youtubeId })))
-    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-    .slice(0, 5)
 
   const handleDelete = async (id: string) => {
     if (!confirm('Delete this video and all its annotations?')) return
@@ -506,33 +501,6 @@ export function Dashboard() {
 
           {/* Annotation playlists section */}
           <AnnotationPlaylistManager />
-
-          {/* Recent activity */}
-          {recentAnnotations.length > 0 && (
-            <div>
-              <div className="flex items-center gap-2 mb-4">
-                <TrendingUp className="w-4 h-4 text-violet-500" />
-                <h2 className="text-sm font-semibold text-foreground">Recent Activity</h2>
-              </div>
-              <div className="space-y-2">
-                <AnimatePresence>
-                  {recentAnnotations.map((a) => (
-                    <motion.div
-                      key={a.id}
-                      initial={{ opacity: 0, x: -12 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      exit={{ opacity: 0 }}
-                      className="flex items-center gap-3 px-4 py-2.5 rounded-xl bg-white/60 dark:bg-slate-950/40 border border-violet-50 dark:border-violet-800/10"
-                    >
-                      <TimestampBadge seconds={a.timestamp} />
-                      <p className="text-sm text-foreground/80 truncate flex-1">{a.content}</p>
-                      <span className="text-xs text-muted-foreground flex-shrink-0">{timeAgo(a.createdAt)}</span>
-                    </motion.div>
-                  ))}
-                </AnimatePresence>
-              </div>
-            </div>
-          )}
 
           {/* Video grid */}
           <div>
