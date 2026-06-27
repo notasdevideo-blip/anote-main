@@ -2,10 +2,10 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Plus, Search, PlayCircle, Sparkles, Users, Eye, Pencil, ExternalLink, FileText, X, Loader2 } from 'lucide-react'
-import { useAppStore, type VideoWithCounts } from '@/store/useAppStore'
+import { Plus, Search, PlayCircle, Sparkles, Users, Eye, Pencil, ExternalLink, FileText, X, Loader2, FolderPlus, ChevronDown, ChevronRight, Folder2, MoreHorizontal, Trash2, Check } from 'lucide-react'
+import { useAppStore, type VideoWithCounts, type Folder } from '@/store/useAppStore'
 import { apiFetch, formatTimestamp, timeAgo } from '@/lib/api'
-import { VideoCard } from '@/components/VideoCard'
+import { VideoCard, getFolderColor } from '@/components/VideoCard'
 import { PlaylistManager } from '@/components/PlaylistManager'
 import { AnnotationPlaylistManager } from '@/components/AnnotationPlaylistManager'
 import { TimestampBadge } from '@/components/TimestampBadge'
@@ -30,6 +30,197 @@ function HighlightText({ text, query }: { text: string; query: string }) {
         )
       )}
     </>
+  )
+}
+
+/* ─── Folder color options ─── */
+const FOLDER_COLOR_OPTIONS = [
+  'violet', 'blue', 'emerald', 'amber', 'rose', 'cyan', 'orange', 'pink',
+] as const
+
+/* ─── Folder Section ─── */
+function FolderSection({
+  folder,
+  videos,
+  openVideo,
+  handleDelete,
+  onMoveToFolder,
+  allFolders,
+  onUpdateFolder,
+  onDeleteFolder,
+}: {
+  folder: Folder
+  videos: VideoWithCounts[]
+  openVideo: (v: VideoWithCounts) => void
+  handleDelete: (id: string) => void
+  onMoveToFolder: (videoId: string, folderId: string | null) => void
+  allFolders: Folder[]
+  onUpdateFolder: (id: string, data: Partial<Folder>) => void
+  onDeleteFolder: (id: string) => void
+}) {
+  const { t } = useT()
+  const [collapsed, setCollapsed] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const [editName, setEditName] = useState(folder.name)
+  const [showMenu, setShowMenu] = useState(false)
+  const [selectedColor, setSelectedColor] = useState(folder.color)
+  const menuRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (showMenu) {
+      const handler = (e: MouseEvent) => {
+        if (menuRef.current && !menuRef.current.contains(e.target as Node)) setShowMenu(false)
+      }
+      document.addEventListener('mousedown', handler)
+      return () => document.removeEventListener('mousedown', handler)
+    }
+  }, [showMenu])
+
+  const handleRename = async () => {
+    if (!editName.trim() || editName === folder.name) { setEditing(false); return }
+    try {
+      const res = await apiFetch(`/api/folders/${folder.id}`, { method: 'PUT', body: JSON.stringify({ name: editName.trim(), color: selectedColor }) })
+      onUpdateFolder(folder.id, res)
+    } catch (err) {
+      console.error(err)
+    }
+    setEditing(false)
+  }
+
+  const handleDelete = async () => {
+    if (!confirm(t('dashboard.deleteFolderConfirm'))) return
+    try {
+      await apiFetch(`/api/folders/${folder.id}`, { method: 'DELETE' })
+      onDeleteFolder(folder.id)
+    } catch (err) {
+      console.error(err)
+    }
+  }
+
+  const handleColorChange = async (color: string) => {
+    setSelectedColor(color)
+    try {
+      const res = await apiFetch(`/api/folders/${folder.id}`, { method: 'PUT', body: JSON.stringify({ color }) })
+      onUpdateFolder(folder.id, res)
+    } catch (err) {
+      console.error(err)
+    }
+  }
+
+  const color = getFolderColor(folder.color)
+
+  return (
+    <div className="rounded-2xl border border-violet-100/80 dark:border-violet-800/20 bg-white/60 dark:bg-slate-950/30 backdrop-blur-sm overflow-hidden">
+      {/* Folder header */}
+      <button
+        onClick={() => setCollapsed(!collapsed)}
+        className="w-full flex items-center gap-3 px-4 py-3 hover:bg-violet-50/50 dark:hover:bg-violet-950/20 transition-colors"
+      >
+        <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ backgroundColor: `${color}15` }}>
+          <Folder2 className="w-4 h-4" style={{ color }} />
+        </div>
+        <div className="flex-1 min-w-0 text-left">
+          {editing ? (
+            <input
+              type="text"
+              value={editName}
+              onChange={(e) => setEditName(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') handleRename(); if (e.key === 'Escape') setEditing(false) }}
+              onClick={(e) => e.stopPropagation()}
+              autoFocus
+              className="text-sm font-semibold text-foreground bg-transparent border-b border-violet-300 dark:border-violet-600 outline-none w-full"
+            />
+          ) : (
+            <h3 className="text-sm font-semibold text-foreground truncate">{folder.name}</h3>
+          )}
+          <p className="text-[10px] text-muted-foreground">{videos.length} {videos.length !== 1 ? t('common.videos') : t('common.video')}</p>
+        </div>
+        {/* Color picker (inline when editing) */}
+        {editing && (
+          <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+            {FOLDER_COLOR_OPTIONS.map((c) => (
+              <button
+                key={c}
+                onClick={() => handleColorChange(c)}
+                className={cn(
+                  'w-5 h-5 rounded-full border-2 transition-transform',
+                  selectedColor === c ? 'border-foreground scale-110' : 'border-transparent hover:scale-110'
+                )}
+                style={{ backgroundColor: getFolderColor(c) }}
+              />
+            ))}
+            <button onClick={handleRename} className="ml-1 p-1 rounded hover:bg-violet-100 dark:hover:bg-violet-900/30">
+              <Check className="w-3.5 h-3.5 text-emerald-600" />
+            </button>
+          </div>
+        )}
+        {/* Actions */}
+        <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+          {!editing && (
+            <div className="relative" ref={menuRef}>
+              <button
+                onClick={() => setShowMenu(!showMenu)}
+                className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-violet-50 dark:hover:bg-violet-950/30 transition-colors"
+              >
+                <MoreHorizontal className="w-4 h-4" />
+              </button>
+              {showMenu && (
+                <div className="absolute right-0 top-full mt-1 w-40 rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white dark:bg-slate-900 shadow-lg overflow-hidden z-50">
+                  <button
+                    onClick={() => { setEditing(true); setEditName(folder.name); setSelectedColor(folder.color); setShowMenu(false) }}
+                    className="w-full text-left px-3 py-2 text-xs text-muted-foreground hover:text-foreground hover:bg-violet-50 dark:hover:bg-violet-950/30 flex items-center gap-2"
+                  >
+                    <Pencil className="w-3 h-3" /> {t('common.edit')}
+                  </button>
+                  <button
+                    onClick={() => { handleDelete(); setShowMenu(false) }}
+                    className="w-full text-left px-3 py-2 text-xs text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20 flex items-center gap-2"
+                  >
+                    <Trash2 className="w-3 h-3" /> {t('common.delete')}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+          {collapsed ? <ChevronRight className="w-4 h-4 text-muted-foreground" /> : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
+        </div>
+      </button>
+
+      {/* Folder videos */}
+      <AnimatePresence>
+        {!collapsed && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="overflow-hidden"
+          >
+            <div className="px-4 pb-4">
+              {videos.length > 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  <AnimatePresence>
+                    {videos.map((video, i) => (
+                      <VideoCard
+                        key={video.id}
+                        video={video}
+                        index={i}
+                        onClick={() => openVideo(video)}
+                        onDelete={() => handleDelete(video.id)}
+                        onMoveToFolder={onMoveToFolder}
+                        folders={allFolders}
+                      />
+                    ))}
+                  </AnimatePresence>
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground text-center py-6">{t('dashboard.noVideos')}</p>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
   )
 }
 
@@ -75,13 +266,16 @@ interface SearchAnnotation {
 /* ─── Dashboard ─── */
 export function Dashboard() {
   const { t } = useT()
-  const { videos, setVideos, setView, setCurrentVideo, setCurrentAnnotations, userId } = useAppStore()
+  const { videos, setVideos, folders, setFolders, addFolder, updateFolder, removeFolder, setView, setCurrentVideo, setCurrentAnnotations, userId } = useAppStore()
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [searchResults, setSearchResults] = useState<{ videos: SearchVideo[]; annotations: SearchAnnotation[] } | null>(null)
   const [searchLoading, setSearchLoading] = useState(false)
   const [sharedVideos, setSharedVideos] = useState<SharedVideoItem[]>([])
   const [sharedLoading, setSharedLoading] = useState(true)
+  const [creatingFolder, setCreatingFolder] = useState(false)
+  const [newFolderName, setNewFolderName] = useState('')
+  const [newFolderColor, setNewFolderColor] = useState('violet')
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const isSearching = search.trim().length >= 2
@@ -99,6 +293,16 @@ export function Dashboard() {
     }
   }, [userId, setVideos])
 
+  const fetchFolders = useCallback(async () => {
+    if (!userId) return
+    try {
+      const data = await apiFetch('/api/folders')
+      setFolders(data)
+    } catch (err) {
+      console.error(err)
+    }
+  }, [userId, setFolders])
+
   const fetchShared = useCallback(async () => {
     if (!userId) return
     try {
@@ -114,8 +318,9 @@ export function Dashboard() {
 
   useEffect(() => {
     fetchVideos()
+    fetchFolders()
     fetchShared()
-  }, [fetchVideos, fetchShared])
+  }, [fetchVideos, fetchFolders, fetchShared])
 
   /* Debounced search */
   useEffect(() => {
@@ -170,7 +375,10 @@ export function Dashboard() {
         youtubeId: video.youtubeId,
         title: video.title,
         thumbnailUrl: video.thumbnailUrl,
+        filePath: video.filePath || '',
+        fileSize: 0,
         userId: video.userId || '',
+        folderId: video.folderId || null,
         createdAt: video.createdAt,
         updatedAt: video.updatedAt || video.createdAt,
         _count: { annotations: annotations.length },
@@ -199,6 +407,7 @@ export function Dashboard() {
         filePath: video.filePath || '',
         fileSize: 0,
         userId: video.userId || '',
+        folderId: null,
         createdAt: video.createdAt,
         updatedAt: video.createdAt,
         _count: { annotations: video.annotations?.length || 0 },
@@ -218,9 +427,50 @@ export function Dashboard() {
     setSearchResults(null)
   }
 
+  const handleCreateFolder = async () => {
+    if (!newFolderName.trim()) return
+    try {
+      const folder = await apiFetch('/api/folders', {
+        method: 'POST',
+        body: JSON.stringify({ name: newFolderName.trim(), color: newFolderColor }),
+      })
+      addFolder(folder)
+      setNewFolderName('')
+      setNewFolderColor('violet')
+      setCreatingFolder(false)
+    } catch (err) {
+      console.error(err)
+    }
+  }
+
+  const handleMoveToFolder = async (videoId: string, folderId: string | null) => {
+    try {
+      await apiFetch(`/api/videos/${videoId}`, {
+        method: 'PUT',
+        body: JSON.stringify({ folderId }),
+      })
+      useAppStore.getState().updateVideoFolder(videoId, folderId)
+    } catch (err) {
+      console.error(err)
+    }
+  }
+
   const totalResults = searchResults
     ? searchResults.videos.length + searchResults.annotations.length
     : 0
+
+  // Group videos by folder
+  const folderVideosMap = new Map<string, VideoWithCounts[]>()
+  const uncategorizedVideos: VideoWithCounts[] = []
+  for (const v of videos) {
+    if (v.folderId) {
+      const existing = folderVideosMap.get(v.folderId) || []
+      existing.push(v)
+      folderVideosMap.set(v.folderId, existing)
+    } else {
+      uncategorizedVideos.push(v)
+    }
+  }
 
   return (
     <div className="space-y-8">
@@ -234,17 +484,76 @@ export function Dashboard() {
             {t('dashboard.videoCount', { count: videos.length, plural: videos.length !== 1 ? 's' : '' })}
           </p>
         </div>
-        <button
-          onClick={() => {
-            setCurrentVideo(null)
-            setView('annotate')
-          }}
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 text-white text-sm font-medium shadow-lg shadow-violet-500/25 hover:shadow-violet-500/40 hover:from-violet-700 hover:to-purple-700 transition-all duration-200 active:scale-[0.98]"
-        >
-          <Plus className="w-4 h-4" />
-          {t('dashboard.newAnnotation')}
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setCreatingFolder(!creatingFolder)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-violet-200 dark:border-violet-700/50 text-sm font-medium text-violet-700 dark:text-violet-300 hover:bg-violet-50 dark:hover:bg-violet-950/30 transition-colors"
+          >
+            <FolderPlus className="w-4 h-4" />
+            {t('dashboard.newFolder')}
+          </button>
+          <button
+            onClick={() => {
+              setCurrentVideo(null)
+              setView('annotate')
+            }}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 text-white text-sm font-medium shadow-lg shadow-violet-500/25 hover:shadow-violet-500/40 hover:from-violet-700 hover:to-purple-700 transition-all duration-200 active:scale-[0.98]"
+          >
+            <Plus className="w-4 h-4" />
+            {t('dashboard.newAnnotation')}
+          </button>
+        </div>
       </div>
+
+      {/* Create folder inline form */}
+      <AnimatePresence>
+        {creatingFolder && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            className="overflow-hidden"
+          >
+            <div className="flex items-center gap-3 p-4 rounded-2xl border border-violet-200 dark:border-violet-700/40 bg-violet-50/50 dark:bg-violet-950/20">
+              <input
+                type="text"
+                value={newFolderName}
+                onChange={(e) => setNewFolderName(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') handleCreateFolder(); if (e.key === 'Escape') setCreatingFolder(false) }}
+                placeholder={t('dashboard.folderName')}
+                autoFocus
+                className="flex-1 px-3 py-2 text-sm rounded-xl border border-violet-200 dark:border-violet-700/40 bg-white dark:bg-slate-950/50 focus:outline-none focus:ring-2 focus:ring-violet-500"
+              />
+              <div className="flex items-center gap-1">
+                {FOLDER_COLOR_OPTIONS.map((c) => (
+                  <button
+                    key={c}
+                    onClick={() => setNewFolderColor(c)}
+                    className={cn(
+                      'w-6 h-6 rounded-full border-2 transition-transform',
+                      newFolderColor === c ? 'border-foreground scale-110' : 'border-transparent hover:scale-110'
+                    )}
+                    style={{ backgroundColor: getFolderColor(c) }}
+                  />
+                ))}
+              </div>
+              <button
+                onClick={handleCreateFolder}
+                disabled={!newFolderName.trim()}
+                className="px-4 py-2 text-sm font-medium rounded-xl bg-violet-600 text-white hover:bg-violet-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              >
+                {t('dashboard.createFolder')}
+              </button>
+              <button
+                onClick={() => setCreatingFolder(false)}
+                className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-violet-100 dark:hover:bg-violet-900/30 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Search bar */}
       <div className="relative group">
@@ -272,7 +581,7 @@ export function Dashboard() {
       </div>
 
       {/* ═══ SEARCH RESULTS MODE ═══ */}
-      {isSearching && (
+      {isSearching ? (
         <AnimatePresence mode="wait">
           {searchLoading ? (
             <motion.div
@@ -285,7 +594,7 @@ export function Dashboard() {
               <Loader2 className="w-5 h-5 text-violet-500 animate-spin" />
               <span className="text-sm text-muted-foreground">{t('common.searching')}</span>
             </motion.div>
-          ) : searchResults && totalResults === 0 ? (
+          ) : (!searchResults || totalResults === 0) ? (
             <motion.div
               key="empty"
               initial={{ opacity: 0, scale: 0.95 }}
@@ -301,7 +610,7 @@ export function Dashboard() {
                 {t('common.noMatch', { query: search.trim() })}
               </p>
             </motion.div>
-          ) : searchResults ? (
+          ) : (
             <motion.div
               key="results"
               initial={{ opacity: 0, y: 8 }}
@@ -309,34 +618,23 @@ export function Dashboard() {
               exit={{ opacity: 0, y: -8 }}
               className="space-y-8"
             >
-              {/* Summary line */}
               <p className="text-xs text-muted-foreground">
                 {totalResults} {totalResults !== 1 ? t('common.results') : t('common.result')} {t('common.forQuery', { query: search.trim() })}
               </p>
 
-              {/* Matching videos */}
               {searchResults.videos.length > 0 && (
                 <div>
                   <div className="flex items-center gap-2 mb-4">
                     <Sparkles className="w-4 h-4 text-violet-500" />
-                    <h2 className="text-sm font-semibold text-foreground">
-                      {t('dashboard.matchingVideos')}
-                    </h2>
+                    <h2 className="text-sm font-semibold text-foreground">{t('dashboard.matchingVideos')}</h2>
                     <span className="text-xs text-muted-foreground">({searchResults.videos.length})</span>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                     {searchResults.videos.map((sv) => {
                       const fullVideo = videos.find((v) => v.id === sv.id)
                       return fullVideo ? (
-                        <VideoCard
-                          key={sv.id}
-                          video={fullVideo}
-                          index={0}
-                          onClick={() => openVideo(fullVideo)}
-                          onDelete={() => handleDelete(fullVideo.id)}
-                        />
+                        <VideoCard key={sv.id} video={fullVideo} index={0} onClick={() => openVideo(fullVideo)} onDelete={() => handleDelete(fullVideo.id)} onMoveToFolder={handleMoveToFolder} folders={folders} />
                       ) : (
-                        /* Fallback card for search results not in local state */
                         <motion.div
                           key={sv.id}
                           initial={{ opacity: 0, y: 12 }}
@@ -364,14 +662,11 @@ export function Dashboard() {
                 </div>
               )}
 
-              {/* Matching annotations */}
               {searchResults.annotations.length > 0 && (
                 <div>
                   <div className="flex items-center gap-2 mb-4">
                     <FileText className="w-4 h-4 text-violet-500" />
-                    <h2 className="text-sm font-semibold text-foreground">
-                      {t('dashboard.matchingAnnotations')}
-                    </h2>
+                    <h2 className="text-sm font-semibold text-foreground">{t('dashboard.matchingAnnotations')}</h2>
                     <span className="text-xs text-muted-foreground">({searchResults.annotations.length})</span>
                   </div>
                   <div className="space-y-2">
@@ -385,7 +680,6 @@ export function Dashboard() {
                           onClick={() => openAnnotation(a)}
                           className="flex items-start gap-3 px-4 py-3 rounded-xl bg-white/60 dark:bg-slate-950/40 border border-violet-50 dark:border-violet-800/10 hover:border-violet-200 dark:hover:border-violet-700/40 hover:shadow-sm hover:shadow-violet-500/5 cursor-pointer transition-all group/ann"
                         >
-                          {/* Thumbnail */}
                           <div className="w-16 h-9 rounded-lg overflow-hidden flex-shrink-0 bg-muted">
                             {a.video.thumbnailUrl ? (
                               <img src={a.video.thumbnailUrl} alt="" className="w-full h-full object-cover" />
@@ -393,8 +687,6 @@ export function Dashboard() {
                               <div className="w-full h-full flex items-center justify-center"><PlayCircle className="w-4 h-4 text-violet-300" /></div>
                             )}
                           </div>
-
-                          {/* Content */}
                           <div className="flex-1 min-w-0">
                             <p className="text-sm text-foreground/90 leading-relaxed line-clamp-2">
                               <HighlightText text={a.content} query={search.trim()} />
@@ -406,8 +698,6 @@ export function Dashboard() {
                               </span>
                             </div>
                           </div>
-
-                          {/* Time ago */}
                           <span className="text-[10px] text-muted-foreground/60 flex-shrink-0 mt-0.5">
                             {timeAgo(a.createdAt)}
                           </span>
@@ -418,14 +708,12 @@ export function Dashboard() {
                 </div>
               )}
             </motion.div>
-          ) : null}
+          )}
         </AnimatePresence>
-      )}
-
-      {/* ═══ DEFAULT MODE (no active search) ═══ */}
-      {!isSearching && (
+      ) : (
         <>
-          {/* Shared with me section */}
+
+          {/* Shared with me section */
           {!sharedLoading && sharedVideos.length > 0 && (
             <div>
               <div className="flex items-center gap-2 mb-4">
@@ -504,12 +792,31 @@ export function Dashboard() {
           {/* Annotation playlists section */}
           <AnnotationPlaylistManager />
 
-          {/* Video grid */}
+          {/* Folders with videos */}
+          {folders.length > 0 && (
+            <div className="space-y-4">
+              {folders.map((folder) => (
+                <FolderSection
+                  key={folder.id}
+                  folder={folder}
+                  videos={folderVideosMap.get(folder.id) || []}
+                  openVideo={openVideo}
+                  handleDelete={handleDelete}
+                  onMoveToFolder={handleMoveToFolder}
+                  allFolders={folders}
+                  onUpdateFolder={updateFolder}
+                  onDeleteFolder={removeFolder}
+                />
+              ))}
+            </div>
+          )}
+
+          {/* Uncategorized videos */}
           <div>
             <div className="flex items-center gap-2 mb-4">
               <Sparkles className="w-4 h-4 text-violet-500" />
-              <h2 className="text-sm font-semibold text-foreground">{t('dashboard.allVideos')}</h2>
-              <span className="text-xs text-muted-foreground">({videos.length})</span>
+              <h2 className="text-sm font-semibold text-foreground">{t('dashboard.uncategorized')}</h2>
+              <span className="text-xs text-muted-foreground">({uncategorizedVideos.length})</span>
             </div>
 
             {loading ? (
@@ -524,7 +831,7 @@ export function Dashboard() {
                   </div>
                 ))}
               </div>
-            ) : videos.length === 0 ? (
+            ) : uncategorizedVideos.length === 0 && folders.length > 0 ? null : uncategorizedVideos.length === 0 ? (
               <motion.div
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
@@ -550,13 +857,15 @@ export function Dashboard() {
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 <AnimatePresence>
-                  {videos.map((video, i) => (
+                  {uncategorizedVideos.map((video, i) => (
                     <VideoCard
                       key={video.id}
                       video={video}
                       index={i}
                       onClick={() => openVideo(video)}
                       onDelete={() => handleDelete(video.id)}
+                      onMoveToFolder={handleMoveToFolder}
+                      folders={folders}
                     />
                   ))}
                 </AnimatePresence>

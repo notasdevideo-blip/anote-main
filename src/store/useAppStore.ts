@@ -39,10 +39,22 @@ export interface VideoWithCounts {
   filePath: string
   fileSize: number
   userId: string
+  folderId: string | null
   createdAt: string
   updatedAt: string
   _count: { annotations: number }
   annotations?: Annotation[]
+}
+
+export interface Folder {
+  id: string
+  name: string
+  color: string
+  sortOrder: number
+  userId: string
+  createdAt: string
+  updatedAt: string
+  _count: { videos: number }
 }
 
 export interface Annotation {
@@ -151,6 +163,13 @@ interface AppState {
 
   videos: VideoWithCounts[]
   setVideos: (videos: VideoWithCounts[]) => void
+  updateVideoFolder: (videoId: string, folderId: string | null) => void
+
+  folders: Folder[]
+  setFolders: (folders: Folder[]) => void
+  addFolder: (folder: Folder) => void
+  updateFolder: (id: string, data: Partial<Folder>) => void
+  removeFolder: (id: string) => void
 
   currentVideo: VideoWithCounts | null
   setCurrentVideo: (video: VideoWithCounts | null) => void
@@ -229,6 +248,30 @@ export const useAppStore = create<AppState>((set) => ({
 
   videos: [],
   setVideos: (videos) => set({ videos }),
+  updateVideoFolder: (videoId, folderId) =>
+    set((state) => ({
+      videos: state.videos.map((v) =>
+        v.id === videoId ? { ...v, folderId } : v
+      ),
+    })),
+
+  folders: [],
+  setFolders: (folders) => set({ folders }),
+  addFolder: (folder) =>
+    set((state) => ({ folders: [...state.folders, folder] })),
+  updateFolder: (id, data) =>
+    set((state) => ({
+      folders: state.folders.map((f) =>
+        f.id === id ? { ...f, ...data } : f
+      ),
+    })),
+  removeFolder: (id) =>
+    set((state) => ({
+      folders: state.folders.filter((f) => f.id !== id),
+      videos: state.videos.map((v) =>
+        v.folderId === id ? { ...v, folderId: null } : v
+      ),
+    })),
 
   currentVideo: null,
   setCurrentVideo: (currentVideo) => set({ currentVideo }),

@@ -129,3 +129,28 @@ Stage Summary:
 - All ~200+ user-facing strings across 13 component files translated
 - Build passes cleanly
 - User preference persisted to localStorage
+---
+Task ID: folders
+Agent: main
+Task: Add folder/category organization to dashboard
+
+Work Log:
+- Added Folder model to Prisma schema (id, name, color, sortOrder, userId, timestamps) with cascade delete to User and SetNull on Video
+- Added folderId nullable field to Video model
+- Ran prisma db push to migrate
+- Created GET/POST /api/folders route (list + create with auto-sort)
+- Created PUT/DELETE /api/folders/[id] route (rename, recolor, delete)
+- Updated PUT /api/videos/[id] to accept folderId for moving videos
+- Added Folder interface and CRUD state (folders, setFolders, addFolder, updateFolder, removeFolder, updateVideoFolder) to Zustand store
+- Added folderId to VideoWithCounts interface
+- Created FolderSection component: collapsible section with colored folder icon, inline rename + color picker (8 colors), context menu (edit/delete), video grid inside
+- Updated Dashboard: "New Folder" button, inline create form with name + color picker, folders rendered as FolderSection components above "Uncategorized" section
+- Updated VideoCard: optional onMoveToFolder + folders props, folder move dropdown (Folder2 icon button) showing all folders with color dots, "Uncategorized" option, current folder highlighted
+- Added 12 i18n keys (en + pt) for folder UI
+
+Stage Summary:
+- Users can create colored folders, rename/recolor/delete them
+- Videos can be moved between folders via a hover button on each card
+- Deleting a folder moves its videos to Uncategorized
+- Dashboard shows folders as collapsible sections, then Uncategorized below
+- Build passes cleanly

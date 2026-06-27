@@ -65,11 +65,14 @@ export async function PUT(
   }
 
   const body = await req.json()
-  const { title } = body
+  const { title, folderId } = body
 
   const video = await db.video.updateMany({
     where: { id, userId },
-    data: { title },
+    data: {
+      ...(title !== undefined ? { title } : {}),
+      ...(folderId !== undefined ? { folderId: folderId || null } : {}),
+    },
   })
 
   if (video.count === 0) {
