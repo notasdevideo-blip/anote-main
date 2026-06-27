@@ -40,6 +40,7 @@ import { TimeRangeInput, parseTimeLabel } from '@/components/TimeRangeInput'
 import { ClipDialog } from '@/components/ClipDialog'
 import { ClipsPanel } from '@/components/ClipsPanel'
 import { ChapterPlayer, type Chapter } from '@/components/ChapterPlayer'
+import { AnnotationUserFilter, type AnnotationUser } from '@/components/AnnotationUserFilter'
 
 export function AnnotateView() {
   const {
@@ -60,10 +61,36 @@ export function AnnotateView() {
     setCurrentAnnotationPlaylist,
     annotationPlaylistIndex,
     setAnnotationPlaylistIndex,
+    annotationUserFilter,
+    setAnnotationUserFilter,
   } = useAppStore()
 
   const isNativeVideo = Boolean(currentVideo?.filePath)
   const isReadOnly = sharedVideoPermission === 'view'
+
+  // ─── Per-user annotation space ───
+  const annotationUsers: AnnotationUser[] = useMemo(() => {
+    const map = new Map<string, { name: string; count: number }>()
+    for (const a of currentAnnotations) {
+      const uid = a.userId
+      const name = a.user?.name ?? 'Unknown'
+      const existing = map.get(uid)
+      if (existing) { existing.count++ } else { map.set(uid, { name, count: 1 }) }
+    }
+    // Put current user first
+    return Array.from(map.entries())
+      .map(([userId, { name, count }]) => ({ userId, name, count }))
+      .sort((a, b) => {
+        if (a.userId === userId) return -1
+        if (b.userId === userId) return 1
+        return b.count - a.count
+      })
+  }, [currentAnnotations, userId])
+
+  const filteredAnnotations = useMemo(() => {
+    if (!annotationUserFilter) return currentAnnotations
+    return currentAnnotations.filter((a) => a.userId === annotationUserFilter)
+  }, [currentAnnotations, annotationUserFilter])
 
   const [url, setUrl] = useState('')
   const [loading, setLoading] = useState(false)
@@ -94,21 +121,21 @@ export function AnnotateView() {
 
   // ─── Live annotation sync: which annotation is the video currently at? ───
   const liveAnnotationId = useMemo(() => {
-    if (currentAnnotations.length === 0) return null
+    if (filteredAnnotations.length === 0) return null
     // Find the annotation whose time range contains currentTime
-    const match = currentAnnotations.find((a) => {
+    const match = filteredAnnotations.find((a) => {
       const end = a.endTime ?? a.timestamp + 5
       return currentTime >= a.timestamp - 0.3 && currentTime <= end + 0.5
     })
     // If no range match, find the nearest past annotation (latest one before currentTime)
     if (!match) {
-      const past = currentAnnotations
+      const past = filteredAnnotations
         .filter((a) => a.timestamp <= currentTime + 0.3)
         .sort((a, b) => b.timestamp - a.timestamp)
       return past[0]?.id ?? null
     }
     return match.id
-  }, [currentAnnotations, currentTime])
+  }, [filteredAnnotations, currentTime])
 
   // Auto-scroll annotation list to the live annotation (debounced)
   const liveScrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -144,15 +171,15 @@ export function AnnotateView() {
   // ─── Time-synced annotation: which annotation covers the current time ───
   const timeSyncedAnnotationId = useMemo(() => {
     if (!playing) return null
-    for (let i = currentAnnotations.length - 1; i >= 0; i--) {
-      const a = currentAnnotations[i]
+    for (let i = filteredAnnotations.length - 1; i >= 0; i--) {
+      const a = filteredAnnotations[i]
       if (currentTime >= a.timestamp - 0.3) {
         const end = a.endTime ?? a.timestamp + 5
         if (currentTime <= end + 0.5) return a.id
       }
     }
     return null
-  }, [currentAnnotations, currentTime, playing])
+  }, [filteredAnnotations, currentTime, playing])
 
   // Auto-scroll to the time-synced annotation
   const prevSyncedRef = useRef<string | null>(null)
@@ -908,7 +935,7 @@ export function AnnotateView() {
               seekToTime={nativeSeekTo}
               playCommand={nativePlayCmd}
               pauseCommand={nativePauseCmd}
-              annotations={currentAnnotations}
+              annotations={filteredAnnotations}
               activeAnnotationId={activeSegment?.annotationId ?? null}
               onAnnotationClick={(a) => {
                 const el = listRef.current?.querySelector(`[data-annotation-id="${a.id}"]`)
@@ -924,10 +951,10 @@ export function AnnotateView() {
           )}
 
           {/* Inline interactive timeline — tight under the player */}
-          {currentAnnotations.length > 0 && (
+          {filteredAnnotations.length > 0 && (
             <div className="px-1">
               <AnnotationTimeline
-                annotations={currentAnnotations}
+                annotations={filteredAnnotations}
                 currentTime={currentTime}
                 duration={videoDuration}
                 onSeek={(time) => { setActiveSegment(null); segmentPausedRef.current = false; seekTo(time) }}
@@ -936,9 +963,9 @@ export function AnnotateView() {
           )}
 
           {/* Chapter player (compact) */}
-          {chapterViewOpen && currentAnnotations.length > 0 && (
+          {chapterViewOpen && filteredAnnotations.length > 0 && (
             <ChapterPlayer
-              chapters={currentAnnotations.map((a) => ({
+              chapters={filteredAnnotations.map((a) => ({
                 id: a.id,
                 title: a.content,
                 category: a.category ?? null,
@@ -1010,8 +1037,14 @@ export function AnnotateView() {
               <div className="flex items-center gap-2">
                 <GripVertical className="w-4 h-4 text-violet-400" />
                 <h3 className="text-sm font-semibold text-foreground">Annotations</h3>
-                <span className="text-xs text-muted-foreground">({currentAnnotations.length})</span>
+                <span className="text-xs text-muted-foreground">({filteredAnnotations.length}{filteredAnnotations.length !== currentAnnotations.length ? ` / ${currentAnnotations.length}` : ''})</span>
               </div>
+              <div className="flex items-center gap-2">
+                <AnnotationUserFilter
+                  users={annotationUsers}
+                  selectedUserId={annotationUserFilter}
+                  onSelect={setAnnotationUserFilter}
+                />
               {/* Live indicator */}
               {timeSyncedAnnotationId && (
                 <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-violet-50 dark:bg-violet-950/40 border border-violet-200 dark:border-violet-800/30">
@@ -1019,6 +1052,7 @@ export function AnnotateView() {
                   <span className="text-[10px] font-medium text-violet-600 dark:text-violet-400">LIVE</span>
                 </div>
               )}
+              </div>
             </div>
 
             {/* Scrollable list */}
@@ -1054,7 +1088,7 @@ export function AnnotateView() {
                     </div>
                   ))}
                 </>
-              ) : currentAnnotations.length === 0 ? (
+              ) : filteredAnnotations.length === 0 ? (
                 <motion.div
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
@@ -1062,15 +1096,15 @@ export function AnnotateView() {
                 >
                   <MessageSquare className="w-8 h-8 text-violet-300 mx-auto mb-3" />
                   <p className="text-sm text-muted-foreground">
-                    No annotations yet
+                    {annotationUserFilter ? 'No annotations from this user' : 'No annotations yet'}
                   </p>
                   <p className="text-xs text-muted-foreground mt-1">
-                    Play the video and add your first note
+                    {annotationUserFilter ? 'Try selecting a different user or showing all' : 'Play the video and add your first note'}
                   </p>
                 </motion.div>
               ) : (
                 <AnimatePresence>
-                  {currentAnnotations.map((annotation) => {
+                  {filteredAnnotations.map((annotation) => {
                     const isTimeSynced = annotation.id === timeSyncedAnnotationId
                     const isSegmentActive = activeSegment?.annotationId === annotation.id
                     return (

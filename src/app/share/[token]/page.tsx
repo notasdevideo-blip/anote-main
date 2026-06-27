@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, useCallback, useRef } from 'react'
+import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
@@ -31,6 +31,7 @@ import { NativeVideoPlayer } from '@/components/NativeVideoPlayer'
 import { AnnotationTimeline } from '@/components/AnnotationTimeline'
 import { AnnotationItem } from '@/components/AnnotationItem'
 import { useAnnotationContextMenu } from '@/components/AnnotationContextMenu'
+import { AnnotationUserFilter, type AnnotationUser } from '@/components/AnnotationUserFilter'
 import { CategoryPicker } from '@/components/CategoryPicker'
 import { cn } from '@/lib/utils'
 import { TimeRangeInput, parseTimeLabel } from '@/components/TimeRangeInput'
@@ -75,6 +76,7 @@ export default function SharedVideoPage() {
   const [newEnd, setNewEnd] = useState('')
   const [saving, setSaving] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
+  const [annotationUserFilter, setAnnotationUserFilter] = useState<string | null>(null)
   const exportMenuRef = useRef<HTMLDivElement>(null)
   const { contextMenu, handleContextMenu, closeContextMenu } = useAnnotationContextMenu()
 
@@ -349,7 +351,28 @@ export default function SharedVideoPage() {
     }
   }
 
-  const filteredAnnotations = annotations
+  // ─── Per-user annotation filter ───
+  const annotationUsers: AnnotationUser[] = useMemo(() => {
+    const map = new Map<string, { name: string; count: number }>()
+    for (const a of annotations) {
+      const uid = a.userId
+      const name = a.user?.name ?? 'Unknown'
+      const existing = map.get(uid)
+      if (existing) { existing.count++ } else { map.set(uid, { name, count: 1 }) }
+    }
+    return Array.from(map.entries())
+      .map(([userId, { name, count }]) => ({ userId, name, count }))
+      .sort((a, b) => {
+        if (a.userId === userId) return -1
+        if (b.userId === userId) return 1
+        return b.count - a.count
+      })
+  }, [annotations, userId])
+
+  const filteredAnnotations = useMemo(() => {
+    if (!annotationUserFilter) return annotations
+    return annotations.filter((a) => a.userId === annotationUserFilter)
+  }, [annotations, annotationUserFilter])
 
   // Loading state
   if (loading) {
@@ -478,7 +501,7 @@ export default function SharedVideoPage() {
               {/* Timeline */}
               <div className="rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white/80 dark:bg-slate-950/40 backdrop-blur-sm p-4">
                 <AnnotationTimeline
-                  annotations={annotations}
+                  annotations={filteredAnnotations}
                   currentTime={currentTime}
                   duration={videoDuration}
                   onSeek={(time) => { setActiveSegment(null); segmentPausedRef.current = false; seekTo(time) }}
@@ -607,7 +630,14 @@ export default function SharedVideoPage() {
                 <div className="flex items-center gap-2 mb-3">
                   <GripVertical className="w-4 h-4 text-violet-400" />
                   <h3 className="text-sm font-semibold text-foreground">Annotations</h3>
-                  <span className="text-xs text-muted-foreground">({filteredAnnotations.length})</span>
+                  <span className="text-xs text-muted-foreground">({filteredAnnotations.length}{filteredAnnotations.length !== annotations.length ? ` / ${annotations.length}` : ''})</span>
+                  <div className="ml-auto">
+                    <AnnotationUserFilter
+                      users={annotationUsers}
+                      selectedUserId={annotationUserFilter}
+                      onSelect={setAnnotationUserFilter}
+                    />
+                  </div>
                 </div>
 
                 <div className="mb-4"></div>

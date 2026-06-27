@@ -206,6 +206,10 @@ interface AppState {
   playlistVideoIndex: number
   setPlaylistVideoIndex: (index: number) => void
 
+  // Annotation user filter: null = show all, string = filter by userId
+  annotationUserFilter: string | null
+  setAnnotationUserFilter: (userId: string | null) => void
+
   sidebarOpen: boolean
   // Add-to-playlist popover state
   addToPlaylistAnnotationId: string | null
@@ -325,6 +329,9 @@ export const useAppStore = create<AppState>((set) => ({
   setCurrentAnnotationPlaylist: (playlist) => set({ currentAnnotationPlaylist: playlist }),
   annotationPlaylistIndex: 0,
   setAnnotationPlaylistIndex: (index) => set({ annotationPlaylistIndex: index }),
+
+  annotationUserFilter: null,
+  setAnnotationUserFilter: (annotationUserFilter) => set({ annotationUserFilter }),
 
   sidebarOpen: true,
   setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
