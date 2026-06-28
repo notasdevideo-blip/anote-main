@@ -16,70 +16,94 @@ model User {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  videos          Video[]
-  annotations     Annotation[]
-  comments        Comment[]
-  sharesOwned     VideoShare[] @relation("SharesOwned")
-  sharesReceived  VideoShare[] @relation("SharedWith")
-  ownedWorkspaces Workspace[]  @relation("WorkspaceOwner")
-  memberships     WorkspaceMember[]
-  playlists           Playlist[]
-  annotationPlaylists  AnnotationPlaylist[]
-  clips                Clip[]
-  hiddenAnnotations    HiddenAnnotation[]
-  folders              Folder[]
+  videos             Video[]
+  annotations        Annotation[]
+  comments           Comment[]
+  sharesOwned        VideoShare[]     @relation("SharesOwned")
+  sharesReceived     VideoShare[]     @relation("SharedWith")
+  ownedWorkspaces    Workspace[]      @relation("WorkspaceOwner")
+  memberships        WorkspaceMember[]
+  playlists          Playlist[]
+  annotationPlaylists AnnotationPlaylist[]
+  clips              Clip[]
+  hiddenAnnotations  HiddenAnnotation[]
+  folders            Folder[]
+  videoProgress      VideoProgress[]
+  reactions          Reaction[]
+  notifications      Notification[]
+  activities         Activity[]
 }
 
 model Folder {
-  id        String   @id @default(cuid())
-  name      String
-  color     String   @default("violet")
-  sortOrder Int      @default(0)
-  userId    String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id           String   @id @default(cuid())
+  name         String
+  color        String   @default("violet")
+  sortOrder    Int      @default(0)
+  coverImage   String   @default("")
+  parentId     String?
+  userId       String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
-  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  videos  Video[]
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parent      Folder?    @relation("FolderNesting", fields: [parentId], references: [id], onDelete: SetNull)
+  children    Folder[]   @relation("FolderNesting")
+  videos      Video[]
 }
 
 model Video {
-  id          String   @id @default(cuid())
-  youtubeUrl  String   @default("")
-  youtubeId   String   @default("")
-  title       String
-  thumbnailUrl String  @default("")
-  filePath    String   @default("")
-  fileSize    Int      @default(0)
-  userId      String
-  workspaceId String?
-  folderId    String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id           String   @id @default(cuid())
+  youtubeUrl   String   @default("")
+  youtubeId    String   @default("")
+  title        String
+  thumbnailUrl String   @default("")
+  filePath     String   @default("")
+  fileSize     Int      @default(0)
+  userId       String
+  workspaceId  String?
+  folderId     String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
-  user        User        @relation(fields: [userId], references: [id])
-  workspace   Workspace?  @relation(fields: [workspaceId], references: [id])
-  folder      Folder?     @relation(fields: [folderId], references: [id], onDelete: SetNull)
-  annotations Annotation[]
-  shares      VideoShare[]
-  playlistItems PlaylistVideo[]
-  clips       Clip[]
+  user                   User                    @relation(fields: [userId], references: [id])
+  workspace              Workspace?              @relation(fields: [workspaceId], references: [id])
+  folder                 Folder?                 @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  annotations            Annotation[]
+  shares                 VideoShare[]
+  playlistItems          PlaylistVideo[]
+  clips                  Clip[]
+  progress               VideoProgress[]
+  activities             Activity[]
+}
+
+model VideoProgress {
+  id        String   @id @default(cuid())
+  videoId   String
+  userId    String
+  position  Float    @default(0)
+  duration  Float    @default(0)
+  updatedAt DateTime @updatedAt
+
+  video Video @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([videoId, userId])
 }
 
 model VideoShare {
-  id        String   @id @default(cuid())
-  token     String   @unique
-  videoId   String
-  ownerId   String
+  id            String   @id @default(cuid())
+  token         String   @unique
+  videoId       String
+  ownerId       String
   sharedWithEmail String
-  permission String  @default("view")
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  permission    String   @default("view")
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
-  video    Video @relation(fields: [videoId], references: [id], onDelete: Cascade)
-  owner    User  @relation("SharesOwned", fields: [ownerId], references: [id])
-  sharedWith User? @relation("SharedWith", fields: [sharedWithEmail], references: [email])
+  video     Video  @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  owner     User   @relation("SharesOwned", fields: [ownerId], references: [id])
+  sharedWith User?  @relation("SharedWith", fields: [sharedWithEmail], references: [email])
 }
 
 model Annotation {
@@ -93,12 +117,26 @@ model Annotation {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  video                  Video                   @relation(fields: [videoId], references: [id])
-  user                   User                    @relation(fields: [userId], references: [id])
-  comments               Comment[]
+  video                   Video                    @relation(fields: [videoId], references: [id])
+  user                    User                     @relation(fields: [userId], references: [id])
+  comments                Comment[]
   annotationPlaylistItems AnnotationPlaylistItem[]
-  clips                  Clip[]
-  hiddenBy               HiddenAnnotation[]
+  clips                   Clip[]
+  hiddenBy                HiddenAnnotation[]
+  reactions               Reaction[]
+}
+
+model Reaction {
+  id           String   @id @default(cuid())
+  emoji        String
+  annotationId String
+  userId       String
+  createdAt    DateTime @default(now())
+
+  annotation Annotation @relation(fields: [annotationId], references: [id], onDelete: Cascade)
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([annotationId, userId, emoji])
 }
 
 model Comment {
@@ -110,16 +148,47 @@ model Comment {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
-  annotation  Annotation @relation(fields: [annotationId], references: [id], onDelete: Cascade)
-  user        User       @relation(fields: [userId], references: [id])
-  parent      Comment?   @relation("CommentReplies", fields: [parentId], references: [id])
-  replies     Comment[]  @relation("CommentReplies")
+  annotation Annotation @relation(fields: [annotationId], references: [id], onDelete: Cascade)
+  user       User       @relation(fields: [userId], references: [id])
+  parent     Comment?   @relation("CommentReplies", fields: [parentId], references: [id])
+  replies    Comment[]  @relation("CommentReplies")
+}
+
+model Notification {
+  id         String   @id @default(cuid())
+  userId     String
+  type       String
+  title      String
+  body       String
+  read       Boolean  @default(false)
+  link       String   @default("")
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, read])
+}
+
+model Activity {
+  id         String   @id @default(cuid())
+  userId     String
+  videoId    String?
+  type       String
+  title      String
+  createdAt  DateTime @default(now())
+
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  video Video? @relation(fields: [videoId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([videoId])
 }
 
 model Workspace {
   id          String   @id @default(cuid())
   name        String
   description String   @default("")
+  coverImage  String   @default("")
   ownerId     String
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -130,12 +199,12 @@ model Workspace {
 }
 
 model WorkspaceMember {
-  id         String   @id @default(cuid())
+  id          String   @id @default(cuid())
   workspaceId String
-  userId     String
-  role       String   @default("member")
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  userId      String
+  role        String   @default("member")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   user      User      @relation(fields: [userId], references: [id])
@@ -151,8 +220,8 @@ model Playlist {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  user   User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  items  PlaylistVideo[]
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items              PlaylistVideo[]
   annotationPlaylists AnnotationPlaylist[]
 }
 
@@ -177,18 +246,18 @@ model AnnotationPlaylist {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  user       User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  items      AnnotationPlaylistItem[]
-  playlist   Playlist?               @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+  user     User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items    AnnotationPlaylistItem[]
+  playlist Playlist?                @relation(fields: [playlistId], references: [id], onDelete: Cascade)
   playlistId String?
 }
 
 model AnnotationPlaylistItem {
-  id                String   @id @default(cuid())
+  id                  String   @id @default(cuid())
   annotationPlaylistId String
-  annotationId      String
-  sortOrder         Int      @default(0)
-  createdAt         DateTime @default(now())
+  annotationId        String
+  sortOrder           Int      @default(0)
+  createdAt           DateTime @default(now())
 
   annotationPlaylist AnnotationPlaylist @relation(fields: [annotationPlaylistId], references: [id], onDelete: Cascade)
   annotation        Annotation         @relation(fields: [annotationId], references: [id], onDelete: Cascade)
@@ -197,19 +266,19 @@ model AnnotationPlaylistItem {
 }
 
 model Clip {
-  id         String   @id @default(cuid())
-  token      String   @unique
-  title      String
-  content    String
-  startTime  Float
-  endTime    Float
-  videoId    String
+  id           String  @id @default(cuid())
+  token        String  @unique
+  title        String
+  content      String
+  startTime    Float
+  endTime      Float
+  videoId      String
   annotationId String?
-  userId     String
-  createdAt  DateTime @default(now())
+  userId       String
+  createdAt    DateTime @default(now())
 
-  video      Video    @relation(fields: [videoId], references: [id], onDelete: Cascade)
-  user       User     @relation(fields: [userId], references: [id])
+  video      Video      @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  user       User       @relation(fields: [userId], references: [id])
   annotation Annotation? @relation(fields: [annotationId], references: [id], onDelete: SetNull)
 }
 

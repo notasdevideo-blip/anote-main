@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import { useAppStore } from '@/store/useAppStore'
 import { apiFetch } from '@/lib/api'
 import { Layout } from '@/components/Layout'
@@ -8,6 +8,8 @@ import { Dashboard } from '@/components/Dashboard'
 import { AnnotateView } from '@/components/AnnotateView'
 import { WorkspaceView } from '@/components/WorkspaceView'
 import { WorkspaceDetailView } from '@/components/WorkspaceDetailView'
+import { KeyboardShortcuts } from '@/components/KeyboardShortcuts'
+import { OnboardingFlow } from '@/components/OnboardingFlow'
 import { useT } from '@/i18n'
 
 function InitLoader() {
@@ -25,16 +27,14 @@ function InitLoader() {
 }
 
 export default function Home() {
-  const { userId, setUserId, setUser, view, currentWorkspace } = useAppStore()
+  const { userId, setUserId, setUser, view, currentWorkspace, setShowOnboarding, setShowShortcuts, setView, setSidebarOpen, setNotificationSearch, setAnnotationSearch } = useAppStore()
   const [ready, setReady] = useState(false)
 
   useEffect(() => {
     const init = async () => {
-      // Check for existing user in localStorage
       let uid = localStorage.getItem('annotube_user_id')
 
       if (uid) {
-        // Verify user still exists
         try {
           const profile = await apiFetch('/api/profile')
           setUserId(uid)
@@ -45,7 +45,6 @@ export default function Home() {
       }
 
       if (!uid) {
-        // Create a new user
         const id = crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2)
         const email = `user_${id.slice(0, 8)}@annotube.app`
         try {
@@ -61,19 +60,78 @@ export default function Home() {
         }
       }
 
+      if (!localStorage.getItem('annotube_onboarded')) {
+        setShowOnboarding(true)
+      }
+
       setReady(true)
     }
 
     init()
-  }, [setUserId, setUser])
+  }, [setUserId, setUser, setShowOnboarding])
+
+  // Fetch notifications periodically
+  useEffect(() => {
+    if (!ready || !userId) return
+    const fetchNotifications = async () => {
+      try {
+        const data = await apiFetch('/api/notifications')
+        useAppStore.getState().setNotifications(data.notifications || data)
+        useAppStore.getState().setUnreadCount(data.unreadCount || (data.notifications || data).filter((n: { read: boolean }) => !n.read).length)
+      } catch {
+        // silently fail
+      }
+    }
+    fetchNotifications()
+    const interval = setInterval(fetchNotifications, 30000)
+    return () => clearInterval(interval)
+  }, [ready, userId])
+
+  // Global keyboard shortcuts
+  const handleKeyDown = useCallback((e: KeyboardEvent) => {
+    // Don't trigger when typing in inputs/textareas
+    const target = e.target as HTMLElement
+    if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) {
+      if (e.key === 'Escape') {
+        target.blur()
+      }
+      return
+    }
+
+    if (e.key === '?') {
+      e.preventDefault()
+      setShowShortcuts(true)
+    } else if (e.key === '/') {
+      e.preventDefault()
+      // Focus the search input in the current view
+      const searchInput = document.querySelector<HTMLInputElement>('input[placeholder*="Search"]')
+      searchInput?.focus()
+    } else if (e.key === 'b' || e.key === 'B') {
+      if (view === 'annotate') {
+        setSidebarOpen(!useAppStore.getState().sidebarOpen)
+      }
+    } else if (e.key === 'Escape') {
+      setShowShortcuts(false)
+      useAppStore.getState().setShowNotifications(false)
+    }
+  }, [setShowShortcuts, view, setSidebarOpen])
+
+  useEffect(() => {
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [handleKeyDown])
 
   if (!ready) return <InitLoader />
 
   return (
-    <Layout>
-      {view === 'dashboard' && <Dashboard />}
-      {view === 'annotate' && <AnnotateView />}
-      {view === 'workspace' && (currentWorkspace ? <WorkspaceDetailView /> : <WorkspaceView />)}
-    </Layout>
+    <>
+      <OnboardingFlow />
+      <KeyboardShortcuts />
+      <Layout>
+        {view === 'dashboard' && <Dashboard />}
+        {view === 'annotate' && <AnnotateView />}
+        {view === 'workspace' && (currentWorkspace ? <WorkspaceDetailView /> : <WorkspaceView />)}
+      </Layout>
+    </>
   )
 }

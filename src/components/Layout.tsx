@@ -12,11 +12,14 @@ import {
   X,
   LogOut,
   ChevronDown,
+  HelpCircle,
 } from 'lucide-react'
 import { useAppStore, type View } from '@/store/useAppStore'
 import { cn } from '@/lib/utils'
 import { useT } from '@/i18n'
 import { LanguageSwitcher } from '@/components/LanguageSwitcher'
+import { ThemeToggle } from '@/components/ThemeToggle'
+import { NotificationBell, NotificationPanel } from '@/components/NotificationPanel'
 
 interface LayoutProps {
   children: React.ReactNode
@@ -115,6 +118,15 @@ export function Layout({ children }: LayoutProps) {
 
           {/* Right section (desktop) */}
           <div className="hidden md:flex items-center gap-2 ml-auto" ref={userMenuRef}>
+            <button
+              onClick={() => useAppStore.getState().setShowShortcuts(true)}
+              className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-violet-50 dark:hover:bg-violet-950/30 transition-colors"
+              aria-label={t('shortcuts.openShortcuts')}
+            >
+              <HelpCircle className="w-4 h-4" />
+            </button>
+            <NotificationBell />
+            <ThemeToggle />
             <LanguageSwitcher />
             <h2 className="text-xs font-medium text-muted-foreground capitalize mr-1">
               {view === 'workspace' && currentWorkspace ? currentWorkspace.name : view}

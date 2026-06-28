@@ -2,13 +2,14 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Plus, Search, PlayCircle, Sparkles, Users, Eye, Pencil, ExternalLink, FileText, X, Loader2, FolderPlus, ChevronDown, ChevronRight, Folder as FolderIcon, MoreHorizontal, Trash2, Check } from 'lucide-react'
-import { useAppStore, type VideoWithCounts, type Folder } from '@/store/useAppStore'
+import { Plus, Search, PlayCircle, Sparkles, Users, Eye, Pencil, ExternalLink, FileText, X, Loader2, FolderPlus, ChevronDown, ChevronRight, Folder as FolderIcon, MoreHorizontal, Trash2, Check, ArrowUpDown, CheckSquare, Square, Camera } from 'lucide-react'
+import { useAppStore, type VideoWithCounts, type Folder, type SortOption } from '@/store/useAppStore'
 import { apiFetch, formatTimestamp, timeAgo } from '@/lib/api'
 import { VideoCard, getFolderColor } from '@/components/VideoCard'
 import { PlaylistManager } from '@/components/PlaylistManager'
 import { AnnotationPlaylistManager } from '@/components/AnnotationPlaylistManager'
 import { TimestampBadge } from '@/components/TimestampBadge'
+import { ActivityFeed } from '@/components/ActivityFeed'
 import { cn } from '@/lib/utils'
 import { useT } from '@/i18n'
 
@@ -48,6 +49,10 @@ function FolderSection({
   allFolders,
   onUpdateFolder,
   onDeleteFolder,
+ onCreateSubfolder,
+  bulkMode,
+  selectedVideoIds,
+  onToggleVideoSelection,
 }: {
   folder: Folder
   videos: VideoWithCounts[]
@@ -57,6 +62,10 @@ function FolderSection({
   allFolders: Folder[]
   onUpdateFolder: (id: string, data: Partial<Folder>) => void
   onDeleteFolder: (id: string) => void
+  onCreateSubfolder?: (parentId: string) => void
+  bulkMode?: boolean
+  selectedVideoIds?: Set<string>
+  onToggleVideoSelection?: (id: string) => void
 }) {
   const { t } = useT()
   const [collapsed, setCollapsed] = useState(false)
@@ -107,6 +116,17 @@ function FolderSection({
     }
   }
 
+  const handleSetCoverImage = async () => {
+    if (!videos.length) return
+    const firstVideo = videos[0]
+    try {
+      const res = await apiFetch(`/api/folders/${folder.id}`, { method: 'PUT', body: JSON.stringify({ coverImage: firstVideo.thumbnailUrl }) })
+      onUpdateFolder(folder.id, res)
+    } catch (err) {
+      console.error(err)
+    }
+  }
+
   const color = getFolderColor(folder.color)
 
   return (
@@ -116,8 +136,12 @@ function FolderSection({
         onClick={() => setCollapsed(!collapsed)}
         className="w-full flex items-center gap-3 px-4 py-3 hover:bg-violet-50/50 dark:hover:bg-violet-950/20 transition-colors"
       >
-        <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ backgroundColor: `${color}15` }}>
-          <FolderIcon className="w-4 h-4" style={{ color }} />
+        <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 overflow-hidden" style={{ backgroundColor: folder.coverImage ? 'transparent' : `${color}15` }}>
+          {folder.coverImage ? (
+            <img src={folder.coverImage} alt={folder.name} className="w-full h-full object-cover" />
+          ) : (
+            <FolderIcon className="w-4 h-4" style={{ color }} />
+          )}
         </div>
         <div className="flex-1 min-w-0 text-left">
           {editing ? (
@@ -172,6 +196,22 @@ function FolderSection({
                   >
                     <Pencil className="w-3 h-3" /> {t('common.edit')}
                   </button>
+                  {!folder.coverImage && videos.length > 0 && (
+                    <button
+                      onClick={() => { handleSetCoverImage(); setShowMenu(false) }}
+                      className="w-full text-left px-3 py-2 text-xs text-muted-foreground hover:text-foreground hover:bg-violet-50 dark:hover:bg-violet-950/30 flex items-center gap-2"
+                    >
+                      <Camera className="w-3 h-3" /> {t('dashboard.coverImage')}
+                    </button>
+                  )}
+                  {onCreateSubfolder && (
+                    <button
+                      onClick={() => { onCreateSubfolder(folder.id); setShowMenu(false) }}
+                      className="w-full text-left px-3 py-2 text-xs text-muted-foreground hover:text-foreground hover:bg-violet-50 dark:hover:bg-violet-950/30 flex items-center gap-2"
+                    >
+                      <FolderPlus className="w-3 h-3" /> {t('dashboard.subfolder')}
+                    </button>
+                  )}
                   <button
                     onClick={() => { handleDeleteFolder(); setShowMenu(false) }}
                     className="w-full text-left px-3 py-2 text-xs text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20 flex items-center gap-2"
@@ -197,19 +237,40 @@ function FolderSection({
             className="overflow-hidden"
           >
             <div className="px-4 pb-4">
+              {onCreateSubfolder && (
+                <div className="flex items-center justify-end mb-2">
+                  <button
+                    onClick={() => onCreateSubfolder(folder.id)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-medium text-violet-600 dark:text-violet-400 hover:bg-violet-50 dark:hover:bg-violet-950/30 transition-colors"
+                  >
+                    <Plus className="w-3 h-3" />
+                    {t('dashboard.subfolder')}
+                  </button>
+                </div>
+              )}
               {videos.length > 0 ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                   <AnimatePresence>
                     {videos.map((video, i) => (
-                      <VideoCard
-                        key={video.id}
-                        video={video}
-                        index={i}
-                        onClick={() => openVideo(video)}
-                        onDelete={() => handleDelete(video.id)}
-                        onMoveToFolder={onMoveToFolder}
-                        folders={allFolders}
-                      />
+                      <div key={video.id} className="relative">
+                        {bulkMode && onToggleVideoSelection && (
+                          <button
+                            onClick={(e) => { e.stopPropagation(); onToggleVideoSelection(video.id) }}
+                            className="absolute top-2 left-2 z-10 w-6 h-6 rounded-md border-2 flex items-center justify-center transition-colors bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm"
+                            style={{ borderColor: selectedVideoIds?.has(video.id) ? '#8b5cf6' : 'rgba(139,92,246,0.3)' }}
+                          >
+                            {selectedVideoIds?.has(video.id) && <CheckSquare className="w-4 h-4 text-violet-600" />}
+                          </button>
+                        )}
+                        <VideoCard
+                          video={video}
+                          index={i}
+                          onClick={() => bulkMode && onToggleVideoSelection ? onToggleVideoSelection(video.id) : openVideo(video)}
+                          onDelete={() => handleDelete(video.id)}
+                          onMoveToFolder={onMoveToFolder}
+                          folders={allFolders}
+                        />
+                      </div>
                     ))}
                   </AnimatePresence>
                 </div>
@@ -263,10 +324,24 @@ interface SearchAnnotation {
   video: { id: string; title: string; youtubeId: string; thumbnailUrl: string }
 }
 
+/* ─── Sort utility ─── */
+const sortVideos = (list: VideoWithCounts[], sortBy: SortOption): VideoWithCounts[] => {
+  const sorted = [...list]
+  switch (sortBy) {
+    case 'newest': sorted.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()); break
+    case 'oldest': sorted.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()); break
+    case 'titleAsc': sorted.sort((a, b) => a.title.localeCompare(b.title)); break
+    case 'titleDesc': sorted.sort((a, b) => b.title.localeCompare(a.title)); break
+    case 'mostAnnotations': sorted.sort((a, b) => b._count.annotations - a._count.annotations); break
+    case 'leastAnnotations': sorted.sort((a, b) => a._count.annotations - b._count.annotations); break
+  }
+  return sorted
+}
+
 /* ─── Dashboard ─── */
 export function Dashboard() {
   const { t } = useT()
-  const { videos, setVideos, folders, setFolders, addFolder, updateFolder, removeFolder, setView, setCurrentVideo, setCurrentAnnotations, userId } = useAppStore()
+  const { videos, setVideos, folders, setFolders, addFolder, updateFolder, removeFolder, setView, setCurrentVideo, setCurrentAnnotations, userId, sortBy, setSortBy, selectedVideoIds, toggleVideoSelection, selectAllVideos, deselectAllVideos } = useAppStore()
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [searchResults, setSearchResults] = useState<{ videos: SearchVideo[]; annotations: SearchAnnotation[] } | null>(null)
@@ -276,6 +351,10 @@ export function Dashboard() {
   const [creatingFolder, setCreatingFolder] = useState(false)
   const [newFolderName, setNewFolderName] = useState('')
   const [newFolderColor, setNewFolderColor] = useState('violet')
+  const [bulkMode, setBulkMode] = useState(false)
+  const [bulkFolderId, setBulkFolderId] = useState<string | null>(null)
+  const [bulkDeleting, setBulkDeleting] = useState(false)
+  const [creatingSubfolderParentId, setCreatingSubfolderParentId] = useState<string | null>(null)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const isSearching = search.trim().length >= 2
@@ -427,17 +506,18 @@ export function Dashboard() {
     setSearchResults(null)
   }
 
-  const handleCreateFolder = async () => {
+  const handleCreateFolder = async (parentId?: string | null) => {
     if (!newFolderName.trim()) return
     try {
       const folder = await apiFetch('/api/folders', {
         method: 'POST',
-        body: JSON.stringify({ name: newFolderName.trim(), color: newFolderColor }),
+        body: JSON.stringify({ name: newFolderName.trim(), color: newFolderColor, parentId: parentId || null }),
       })
       addFolder(folder)
       setNewFolderName('')
       setNewFolderColor('violet')
       setCreatingFolder(false)
+      setCreatingSubfolderParentId(null)
     } catch (err) {
       console.error(err)
     }
@@ -455,21 +535,73 @@ export function Dashboard() {
     }
   }
 
+  const handleBulkDelete = async () => {
+    if (!confirm(t('bulk.deleteConfirm', { count: selectedVideoIds.size }))) return
+    setBulkDeleting(true)
+    try {
+      for (const id of selectedVideoIds) {
+        await apiFetch(`/api/videos/${id}`, { method: 'DELETE' })
+      }
+      setVideos(videos.filter((v) => !selectedVideoIds.has(v.id)))
+      deselectAllVideos()
+      setBulkMode(false)
+    } catch (err) {
+      console.error(err)
+    } finally {
+      setBulkDeleting(false)
+    }
+  }
+
+  const handleBulkMove = async () => {
+    if (!bulkFolderId) return
+    try {
+      for (const id of selectedVideoIds) {
+        await apiFetch(`/api/videos/${id}`, {
+          method: 'PUT',
+          body: JSON.stringify({ folderId: bulkFolderId }),
+        })
+        useAppStore.getState().updateVideoFolder(id, bulkFolderId)
+      }
+      deselectAllVideos()
+      setBulkMode(false)
+      setBulkFolderId(null)
+    } catch (err) {
+      console.error(err)
+    }
+  }
+
+  const allVideoIds = videos.map((v) => v.id)
+  const exitBulkMode = () => { setBulkMode(false); deselectAllVideos() }
+
+  const toggleBulkMode = () => {
+    if (bulkMode) {
+      exitBulkMode()
+    } else {
+      setBulkMode(true)
+    }
+  }
+
   const totalResults = searchResults
     ? searchResults.videos.length + searchResults.annotations.length
     : 0
 
-  // Group videos by folder
+  // Group videos by folder and apply sorting
   const folderVideosMap = new Map<string, VideoWithCounts[]>()
-  const uncategorizedVideos: VideoWithCounts[] = []
+  const uncategorizedVideosRaw: VideoWithCounts[] = []
   for (const v of videos) {
     if (v.folderId) {
       const existing = folderVideosMap.get(v.folderId) || []
       existing.push(v)
       folderVideosMap.set(v.folderId, existing)
     } else {
-      uncategorizedVideos.push(v)
+      uncategorizedVideosRaw.push(v)
     }
+  }
+  const uncategorizedVideos = sortVideos(uncategorizedVideosRaw, sortBy)
+  // Sort each folder's videos
+  const sortedFolderVideosMap = new Map<string, VideoWithCounts[]>()
+  for (const [folderId, vids] of folderVideosMap) {
+    sortedFolderVideosMap.set(folderId, sortVideos(vids, sortBy))
   }
 
   return (
@@ -484,7 +616,36 @@ export function Dashboard() {
             {t('dashboard.videoCount', { count: videos.length, plural: videos.length !== 1 ? 's' : '' })}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          {/* Sort dropdown */}
+          <div className="inline-flex items-center gap-2">
+            <ArrowUpDown className="w-4 h-4 text-muted-foreground" />
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortOption)}
+              className="px-3 py-2.5 rounded-xl border border-violet-200 dark:border-violet-700/50 text-sm font-medium text-violet-700 dark:text-violet-300 bg-white dark:bg-slate-950/50 hover:bg-violet-50 dark:hover:bg-violet-950/30 transition-colors appearance-none cursor-pointer pr-8 focus:outline-none focus:ring-2 focus:ring-violet-500"
+            >
+              <option value="newest">{t('sort.newest')}</option>
+              <option value="oldest">{t('sort.oldest')}</option>
+              <option value="titleAsc">{t('sort.titleAsc')}</option>
+              <option value="titleDesc">{t('sort.titleDesc')}</option>
+              <option value="mostAnnotations">{t('sort.mostAnnotations')}</option>
+              <option value="leastAnnotations">{t('sort.leastAnnotations')}</option>
+            </select>
+          </div>
+          {/* Bulk select toggle */}
+          <button
+            onClick={toggleBulkMode}
+            className={cn(
+              'inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border text-sm font-medium transition-colors',
+              bulkMode
+                ? 'bg-violet-600 text-white border-violet-600'
+                : 'border-violet-200 dark:border-violet-700/50 text-violet-700 dark:text-violet-300 hover:bg-violet-50 dark:hover:bg-violet-950/30'
+            )}
+          >
+            {bulkMode ? <CheckSquare className="w-4 h-4" /> : <Square className="w-4 h-4" />}
+            {t('dashboard.bulkActions')}
+          </button>
           <button
             onClick={() => setCreatingFolder(!creatingFolder)}
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-violet-200 dark:border-violet-700/50 text-sm font-medium text-violet-700 dark:text-violet-300 hover:bg-violet-50 dark:hover:bg-violet-950/30 transition-colors"
@@ -519,7 +680,7 @@ export function Dashboard() {
                 type="text"
                 value={newFolderName}
                 onChange={(e) => setNewFolderName(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') handleCreateFolder(); if (e.key === 'Escape') setCreatingFolder(false) }}
+                onKeyDown={(e) => { if (e.key === 'Enter') handleCreateFolder(creatingSubfolderParentId); if (e.key === 'Escape') { setCreatingFolder(false); setCreatingSubfolderParentId(null) } }}
                 placeholder={t('dashboard.folderName')}
                 autoFocus
                 className="flex-1 px-3 py-2 text-sm rounded-xl border border-violet-200 dark:border-violet-700/40 bg-white dark:bg-slate-950/50 focus:outline-none focus:ring-2 focus:ring-violet-500"
@@ -538,14 +699,14 @@ export function Dashboard() {
                 ))}
               </div>
               <button
-                onClick={handleCreateFolder}
+                onClick={() => handleCreateFolder(creatingSubfolderParentId)}
                 disabled={!newFolderName.trim()}
                 className="px-4 py-2 text-sm font-medium rounded-xl bg-violet-600 text-white hover:bg-violet-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
                 {t('dashboard.createFolder')}
               </button>
               <button
-                onClick={() => setCreatingFolder(false)}
+                onClick={() => { setCreatingFolder(false); setCreatingSubfolderParentId(null) }}
                 className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-violet-100 dark:hover:bg-violet-900/30 transition-colors"
               >
                 <X className="w-4 h-4" />
@@ -792,6 +953,15 @@ export function Dashboard() {
           {/* Annotation playlists section */}
           <AnnotationPlaylistManager />
 
+          {/* Activity Feed */}
+          <div>
+            <div className="flex items-center gap-2 mb-4">
+              <Sparkles className="w-4 h-4 text-violet-500" />
+              <h2 className="text-sm font-semibold text-foreground">{t('dashboard.activityFeed')}</h2>
+            </div>
+            <ActivityFeed />
+          </div>
+
           {/* Folders with videos */}
           {folders.length > 0 && (
             <div className="space-y-4">
@@ -799,13 +969,22 @@ export function Dashboard() {
                 <FolderSection
                   key={folder.id}
                   folder={folder}
-                  videos={folderVideosMap.get(folder.id) || []}
+                  videos={sortedFolderVideosMap.get(folder.id) || []}
                   openVideo={openVideo}
                   handleDelete={handleDelete}
                   onMoveToFolder={handleMoveToFolder}
                   allFolders={folders}
                   onUpdateFolder={updateFolder}
                   onDeleteFolder={removeFolder}
+                  onCreateSubfolder={(parentId) => {
+                    setNewFolderName('')
+                    setNewFolderColor('violet')
+                    setCreatingSubfolderParentId(parentId)
+                    setCreatingFolder(true)
+                  }}
+                  bulkMode={bulkMode}
+                  selectedVideoIds={selectedVideoIds}
+                  onToggleVideoSelection={toggleVideoSelection}
                 />
               ))}
             </div>
@@ -817,6 +996,16 @@ export function Dashboard() {
               <Sparkles className="w-4 h-4 text-violet-500" />
               <h2 className="text-sm font-semibold text-foreground">{t('dashboard.uncategorized')}</h2>
               <span className="text-xs text-muted-foreground">({uncategorizedVideos.length})</span>
+              {bulkMode && uncategorizedVideos.length > 0 && (
+                <>
+                  <button
+                    onClick={() => selectedVideoIds.size === uncategorizedVideos.length ? deselectAllVideos() : selectAllVideos(uncategorizedVideos.map((v) => v.id))}
+                    className="ml-auto text-xs text-violet-600 dark:text-violet-400 hover:underline"
+                  >
+                    {selectedVideoIds.size === uncategorizedVideos.length ? t('bulk.deselectAll') : t('bulk.selectAll')}
+                  </button>
+                </>
+              )}
             </div>
 
             {loading ? (
@@ -858,15 +1047,25 @@ export function Dashboard() {
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 <AnimatePresence>
                   {uncategorizedVideos.map((video, i) => (
-                    <VideoCard
-                      key={video.id}
-                      video={video}
-                      index={i}
-                      onClick={() => openVideo(video)}
-                      onDelete={() => handleDelete(video.id)}
-                      onMoveToFolder={handleMoveToFolder}
-                      folders={folders}
-                    />
+                    <div key={video.id} className="relative">
+                      {bulkMode && (
+                        <button
+                          onClick={(e) => { e.stopPropagation(); toggleVideoSelection(video.id) }}
+                          className="absolute top-2 left-2 z-10 w-6 h-6 rounded-md border-2 flex items-center justify-center transition-colors bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm"
+                          style={{ borderColor: selectedVideoIds.has(video.id) ? '#8b5cf6' : 'rgba(139,92,246,0.3)' }}
+                        >
+                          {selectedVideoIds.has(video.id) && <CheckSquare className="w-4 h-4 text-violet-600" />}
+                        </button>
+                      )}
+                      <VideoCard
+                        video={video}
+                        index={i}
+                        onClick={() => bulkMode ? toggleVideoSelection(video.id) : openVideo(video)}
+                        onDelete={() => handleDelete(video.id)}
+                        onMoveToFolder={handleMoveToFolder}
+                        folders={folders}
+                      />
+                    </div>
                   ))}
                 </AnimatePresence>
               </div>
@@ -874,6 +1073,72 @@ export function Dashboard() {
           </div>
         </div>
       )}
+
+      {/* Bulk action bar */}
+      <AnimatePresence>
+        {bulkMode && (
+          <motion.div
+            initial={{ y: 80, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: 80, opacity: 0 }}
+            className="fixed bottom-0 left-0 right-0 z-50 border-t border-violet-200 dark:border-violet-800/30 bg-white/95 dark:bg-slate-950/95 backdrop-blur-sm shadow-[0_-4px_20px_rgba(0,0,0,0.08)]"
+          >
+            <div className="max-w-5xl mx-auto flex items-center justify-between gap-4 px-4 py-3">
+              <div className="flex items-center gap-3">
+                <span className="text-sm font-medium text-foreground">
+                  {t('bulk.selected', { count: selectedVideoIds.size })}
+                </span>
+                {selectedVideoIds.size > 0 && (
+                  <button
+                    onClick={() => selectAllVideos(allVideoIds)}
+                    className="text-xs text-violet-600 dark:text-violet-400 hover:underline"
+                  >
+                    {selectedVideoIds.size === allVideoIds.length ? t('bulk.deselectAll') : t('bulk.selectAll')}
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                {selectedVideoIds.size > 0 && (
+                  <>
+                    <select
+                      value={bulkFolderId || ''}
+                      onChange={(e) => setBulkFolderId(e.target.value || null)}
+                      className="px-3 py-2 rounded-xl border border-violet-200 dark:border-violet-700/50 text-sm bg-white dark:bg-slate-950/50 text-foreground focus:outline-none focus:ring-2 focus:ring-violet-500"
+                    >
+                      <option value="">{t('bulk.moveToFolder')}</option>
+                      {folders.map((f) => (
+                        <option key={f.id} value={f.id}>{f.name}</option>
+                      ))}
+                    </select>
+                    {bulkFolderId && (
+                      <button
+                        onClick={handleBulkMove}
+                        className="px-3 py-2 rounded-xl bg-violet-600 text-white text-sm font-medium hover:bg-violet-700 transition-colors"
+                      >
+                        {t('bulk.moveToFolder')}
+                      </button>
+                    )}
+                    <button
+                      onClick={handleBulkDelete}
+                      disabled={bulkDeleting}
+                      className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-red-600 text-white text-sm font-medium hover:bg-red-700 disabled:opacity-50 transition-colors"
+                    >
+                      {bulkDeleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                      {t('bulk.deleteSelected')}
+                    </button>
+                  </>
+                )}
+                <button
+                  onClick={exitBulkMode}
+                  className="px-3 py-2 rounded-xl border border-violet-200 dark:border-violet-700/50 text-sm text-muted-foreground hover:text-foreground hover:bg-violet-50 dark:hover:bg-violet-950/30 transition-colors"
+                >
+                  {t('bulk.cancelSelection')}
+                </button>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   )
 }

@@ -44,6 +44,7 @@ export interface VideoWithCounts {
   updatedAt: string
   _count: { annotations: number }
   annotations?: Annotation[]
+  progress?: { position: number; duration: number } | null
 }
 
 export interface Folder {
@@ -51,6 +52,8 @@ export interface Folder {
   name: string
   color: string
   sortOrder: number
+  coverImage: string
+  parentId: string | null
   userId: string
   createdAt: string
   updatedAt: string
@@ -70,6 +73,38 @@ export interface Annotation {
   video?: { id: string; title: string; youtubeId: string; filePath?: string }
   user?: { id: string; name: string }
   _count?: { comments: number }
+  reactions?: Reaction[]
+}
+
+export interface Reaction {
+  id: string
+  emoji: string
+  annotationId: string
+  userId: string
+  createdAt: string
+  user?: { id: string; name: string }
+}
+
+export interface AppNotification {
+  id: string
+  userId: string
+  type: string
+  title: string
+  body: string
+  read: boolean
+  link: string
+  createdAt: string
+}
+
+export interface ActivityItem {
+  id: string
+  userId: string
+  videoId?: string | null
+  type: string
+  title: string
+  createdAt: string
+  user?: { id: string; name: string }
+  video?: { id: string; title: string; thumbnailUrl: string }
 }
 
 export interface Comment {
@@ -100,6 +135,7 @@ export interface Workspace {
   id: string
   name: string
   description: string
+  coverImage: string
   ownerId: string
   createdAt: string
   updatedAt: string
@@ -151,6 +187,8 @@ export interface UserProfile {
   _count: { videos: number; annotations: number }
 }
 
+export type SortOption = 'newest' | 'oldest' | 'titleAsc' | 'titleDesc' | 'mostAnnotations' | 'leastAnnotations'
+
 interface AppState {
   view: View
   setView: (view: View) => void
@@ -177,7 +215,6 @@ interface AppState {
   currentAnnotations: Annotation[]
   setCurrentAnnotations: (annotations: Annotation[]) => void
 
-  // Shared video state
   sharedVideoPermission: 'view' | 'edit' | null
   setSharedVideoPermission: (perm: 'view' | 'edit' | null) => void
 
@@ -192,7 +229,6 @@ interface AppState {
   removeShare: (shareId: string) => void
   updateSharePermission: (shareId: string, permission: 'view' | 'edit') => void
 
-  // Workspace state
   workspaces: Workspace[]
   setWorkspaces: (workspaces: Workspace[]) => void
   addWorkspace: (workspace: Workspace) => void
@@ -203,7 +239,6 @@ interface AppState {
   workspaceVideos: VideoWithCounts[]
   setWorkspaceVideos: (videos: VideoWithCounts[]) => void
 
-  // Annotation playlist state
   annotationPlaylists: AnnotationPlaylist[]
   setAnnotationPlaylists: (playlists: AnnotationPlaylist[]) => void
   addAnnotationPlaylist: (playlist: AnnotationPlaylist) => void
@@ -214,7 +249,6 @@ interface AppState {
   annotationPlaylistIndex: number
   setAnnotationPlaylistIndex: (index: number) => void
 
-  // Playlist state
   playlists: Playlist[]
   setPlaylists: (playlists: Playlist[]) => void
   addPlaylist: (playlist: Playlist) => void
@@ -225,15 +259,69 @@ interface AppState {
   playlistVideoIndex: number
   setPlaylistVideoIndex: (index: number) => void
 
-  // Annotation user filter: null = show all, string = filter by userId
   annotationUserFilter: string | null
   setAnnotationUserFilter: (userId: string | null) => void
 
   sidebarOpen: boolean
-  // Add-to-playlist popover state
   addToPlaylistAnnotationId: string | null
   setAddToPlaylistAnnotationId: (id: string | null) => void
   setSidebarOpen: (open: boolean) => void
+
+  // --- NEW STATE FOR 15 FEATURES ---
+
+  // Feature 1: Video progress
+  videoProgress: Record<string, { position: number; duration: number }>
+  setVideoProgress: (videoId: string, position: number, duration: number) => void
+
+  // Feature 2: Annotation search filter
+  annotationSearch: string
+  setAnnotationSearch: (search: string) => void
+  annotationCategoryFilter: string | null
+  setAnnotationCategoryFilter: (category: string | null) => void
+
+  // Feature 3: Bulk selection
+  selectedVideoIds: Set<string>
+  toggleVideoSelection: (id: string) => void
+  selectAllVideos: (ids: string[]) => void
+  deselectAllVideos: () => void
+
+  // Feature 7: Video sorting
+  sortBy: SortOption
+  setSortBy: (sort: SortOption) => void
+
+  // Feature 5: Notifications
+  notifications: AppNotification[]
+  setNotifications: (notifications: AppNotification[]) => void
+  markNotificationRead: (id: string) => void
+  markAllNotificationsRead: () => void
+  unreadCount: number
+  setUnreadCount: (count: number) => void
+  showNotifications: boolean
+  setShowNotifications: (show: boolean) => void
+
+  // Feature 6: Activity feed
+  activities: ActivityItem[]
+  setActivities: (activities: ActivityItem[]) => void
+
+  // Feature 12: Keyboard shortcuts panel
+  showShortcuts: boolean
+  setShowShortcuts: (show: boolean) => void
+
+  // Feature 13: Theme
+  theme: 'light' | 'dark' | 'system'
+  setTheme: (theme: 'light' | 'dark' | 'system') => void
+
+  // Feature 14: Onboarding
+  showOnboarding: boolean
+  setShowOnboarding: (show: boolean) => void
+  onboardingStep: number
+  setOnboardingStep: (step: number) => void
+
+  // Feature 10: AI summary
+  aiSummary: Record<string, string>
+  setAiSummary: (videoId: string, summary: string) => void
+  aiSummaryLoading: string | null
+  setAiSummaryLoading: (videoId: string | null) => void
 }
 
 export const useAppStore = create<AppState>((set) => ({
@@ -380,4 +468,70 @@ export const useAppStore = create<AppState>((set) => ({
   setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
   addToPlaylistAnnotationId: null,
   setAddToPlaylistAnnotationId: (id) => set({ addToPlaylistAnnotationId: id }),
+
+  // --- NEW STATE ---
+  videoProgress: {},
+  setVideoProgress: (videoId, position, duration) =>
+    set((state) => ({
+      videoProgress: { ...state.videoProgress, [videoId]: { position, duration } },
+    })),
+
+  annotationSearch: '',
+  setAnnotationSearch: (annotationSearch) => set({ annotationSearch }),
+  annotationCategoryFilter: null,
+  setAnnotationCategoryFilter: (annotationCategoryFilter) => set({ annotationCategoryFilter }),
+
+  selectedVideoIds: new Set<string>(),
+  toggleVideoSelection: (id) =>
+    set((state) => {
+      const next = new Set(state.selectedVideoIds)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return { selectedVideoIds: next }
+    }),
+  selectAllVideos: (ids) => set({ selectedVideoIds: new Set(ids) }),
+  deselectAllVideos: () => set({ selectedVideoIds: new Set() }),
+
+  sortBy: 'newest',
+  setSortBy: (sortBy) => set({ sortBy }),
+
+  notifications: [],
+  setNotifications: (notifications) => set({ notifications }),
+  markNotificationRead: (id) =>
+    set((state) => ({
+      notifications: state.notifications.map((n) => (n.id === id ? { ...n, read: true } : n)),
+      unreadCount: Math.max(0, state.unreadCount - 1),
+    })),
+  markAllNotificationsRead: () =>
+    set((state) => ({
+      notifications: state.notifications.map((n) => ({ ...n, read: true })),
+      unreadCount: 0,
+    })),
+  unreadCount: 0,
+  setUnreadCount: (unreadCount) => set({ unreadCount }),
+  showNotifications: false,
+  setShowNotifications: (showNotifications) => set({ showNotifications }),
+
+  activities: [],
+  setActivities: (activities) => set({ activities }),
+
+  showShortcuts: false,
+  setShowShortcuts: (showShortcuts) => set({ showShortcuts }),
+
+  theme: (typeof window !== 'undefined' && (localStorage.getItem('annotube_theme') as 'light' | 'dark' | 'system')) || 'system',
+  setTheme: (theme) => {
+    if (typeof window !== 'undefined') localStorage.setItem('annotube_theme', theme)
+    set({ theme })
+  },
+
+  showOnboarding: false,
+  setShowOnboarding: (showOnboarding) => set({ showOnboarding }),
+  onboardingStep: 0,
+  setOnboardingStep: (onboardingStep) => set({ onboardingStep }),
+
+  aiSummary: {},
+  setAiSummary: (videoId, summary) =>
+    set((state) => ({ aiSummary: { ...state.aiSummary, [videoId]: summary } })),
+  aiSummaryLoading: null,
+  setAiSummaryLoading: (aiSummaryLoading) => set({ aiSummaryLoading }),
 }))

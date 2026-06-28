@@ -62,6 +62,7 @@ export async function GET(
     include: {
       _count: { select: { comments: true } },
       user: { select: { id: true, name: true } },
+      reactions: { include: { user: { select: { name: true } } } },
     },
     orderBy: { timestamp: 'asc' },
   })

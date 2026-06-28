@@ -1,5 +1,6 @@
 import { db } from '@/lib/db'
 import { NextRequest, NextResponse } from 'next/server'
+import { logActivity } from '@/app/api/lib/log-activity'
 
 export async function GET(
   req: NextRequest,
@@ -166,6 +167,53 @@ export async function POST(
       user: { select: { id: true, name: true } },
     },
   })
+
+  // Log activity
+  const commenter = await db.user.findUnique({ where: { id: userId }, select: { name: true } })
+  await logActivity(userId, 'addedComment', `${commenter?.name || 'Someone'} commented`, annotation.videoId)
+
+  // Parse @mentions and create notifications
+  const mentionMatches = content.match(/@(\w[\w.-]*\w|\w)/g)
+  if (mentionMatches) {
+    const mentionedNames = mentionMatches.map((m) => m.slice(1).toLowerCase())
+    const allUsers = await db.user.findMany({
+      where: { id: { not: userId } },
+      select: { id: true, name: true, email: true },
+    })
+    for (const mentionedName of mentionedNames) {
+      const mentionedUser = allUsers.find(
+        (u) => u.name.toLowerCase() === mentionedName || u.email.toLowerCase().startsWith(mentionedName)
+      )
+      if (mentionedUser) {
+        await db.notification.create({
+          data: {
+            userId: mentionedUser.id,
+            type: 'mention',
+            title: `${commenter?.name || 'Someone'} mentioned you`,
+            body: content.trim().slice(0, 200),
+            link: `/annotate?annotation=${annotationId}`,
+          },
+        })
+      }
+    }
+    if (annotation.userId !== userId) {
+      const alreadyNotified = mentionMatches.some((m) => {
+        const author = allUsers.find((u) => u.id === annotation.userId)
+        return author && (author.name.toLowerCase() === m.slice(1).toLowerCase() || author.email.toLowerCase().startsWith(m.slice(1).toLowerCase()))
+      })
+      if (!alreadyNotified) {
+        await db.notification.create({
+          data: {
+            userId: annotation.userId,
+            type: 'comment',
+            title: `${commenter?.name || 'Someone'} commented on your annotation`,
+            body: content.trim().slice(0, 200),
+            link: `/annotate?annotation=${annotationId}`,
+          },
+        })
+      }
+    }
+  }
 
   return NextResponse.json(comment, { status: 201 })
 }

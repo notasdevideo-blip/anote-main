@@ -1,5 +1,6 @@
 import { db } from '@/lib/db'
 import { NextResponse } from 'next/server'
+import { logActivity } from '@/app/api/lib/log-activity'
 
 export async function GET(request: Request) {
   try {
@@ -56,6 +57,9 @@ export async function POST(request: Request) {
         video: { select: { id: true, title: true, youtubeId: true } },
       },
     })
+
+    const user = await db.user.findUnique({ where: { id: userId }, select: { name: true } })
+    await logActivity(userId, 'addedAnnotation', `${user?.name || 'Someone'} added an annotation`, videoId)
 
     return NextResponse.json(annotation, { status: 201 })
   } catch (error) {
