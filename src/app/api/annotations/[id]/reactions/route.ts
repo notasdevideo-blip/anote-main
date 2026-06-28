@@ -1,12 +1,32 @@
 import { db } from '@/lib/db'
 import { NextRequest, NextResponse } from 'next/server'
+import { canAccessVideo } from '@/app/api/lib/can-access-video'
 
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const userId = request.headers.get('x-user-id')
+    if (!userId) {
+      return NextResponse.json({ error: 'User ID required' }, { status: 400 })
+    }
+
     const { id: annotationId } = await params
+
+    // Verify user has access to the video this annotation belongs to
+    const annotation = await db.annotation.findUnique({
+      where: { id: annotationId },
+      select: { videoId: true },
+    })
+    if (!annotation) {
+      return NextResponse.json({ error: 'Annotation not found' }, { status: 404 })
+    }
+
+    const access = await canAccessVideo(annotation.videoId, userId)
+    if (!access.allowed) {
+      return NextResponse.json({ error: 'Access denied' }, { status: 403 })
+    }
 
     const reactions = await db.reaction.findMany({
       where: { annotationId },
@@ -31,6 +51,21 @@ export async function POST(
     }
 
     const { id: annotationId } = await params
+
+    // Verify user has access to the video this annotation belongs to
+    const annotation = await db.annotation.findUnique({
+      where: { id: annotationId },
+      select: { videoId: true },
+    })
+    if (!annotation) {
+      return NextResponse.json({ error: 'Annotation not found' }, { status: 404 })
+    }
+
+    const access = await canAccessVideo(annotation.videoId, userId)
+    if (!access.allowed) {
+      return NextResponse.json({ error: 'Access denied' }, { status: 403 })
+    }
+
     const body = await request.json()
     const { emoji } = body
 

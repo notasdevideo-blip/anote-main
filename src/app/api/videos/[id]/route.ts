@@ -93,12 +93,15 @@ export async function DELETE(
     return NextResponse.json({ error: 'User ID required' }, { status: 400 })
   }
 
-  await db.annotation.deleteMany({ where: { videoId: id } })
+  // First verify ownership BEFORE deleting anything
   const video = await db.video.deleteMany({ where: { id, userId } })
 
   if (video.count === 0) {
     return NextResponse.json({ error: 'Video not found' }, { status: 404 })
   }
+
+  // Only delete annotations AFTER confirming ownership (video was deleted)
+  await db.annotation.deleteMany({ where: { videoId: id } })
 
   return NextResponse.json({ success: true })
 }

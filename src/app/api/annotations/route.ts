@@ -1,25 +1,34 @@
 import { db } from '@/lib/db'
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { logActivity } from '@/app/api/lib/log-activity'
+import { canAccessVideo } from '@/app/api/lib/can-access-video'
 
-export async function GET(request: Request) {
+// GET /api/annotations?videoId=xxx — fetch annotations for a video the user can access
+export async function GET(request: NextRequest) {
   try {
+    const userId = request.headers.get('x-user-id')
+    if (!userId) {
+      return NextResponse.json({ error: 'User ID required' }, { status: 400 })
+    }
+
     const { searchParams } = new URL(request.url)
     const videoId = searchParams.get('videoId')
-    const userId = searchParams.get('userId')
 
-    if (!videoId && !userId) {
+    if (!videoId) {
       return NextResponse.json(
-        { error: 'videoId or userId is required' },
+        { error: 'videoId is required' },
         { status: 400 }
       )
     }
 
+    // Verify user has access to this video
+    const access = await canAccessVideo(videoId, userId)
+    if (!access.allowed) {
+      return NextResponse.json({ error: 'Access denied' }, { status: 403 })
+    }
+
     const annotations = await db.annotation.findMany({
-      where: {
-        ...(videoId ? { videoId } : {}),
-        ...(userId ? { userId } : {}),
-      },
+      where: { videoId },
       include: {
         video: { select: { id: true, title: true, youtubeId: true, thumbnailUrl: true } },
         user: { select: { id: true, name: true } },
@@ -33,24 +42,38 @@ export async function GET(request: Request) {
   }
 }
 
-export async function POST(request: Request) {
+// POST /api/annotations — create an annotation (userId taken from header, not body)
+export async function POST(request: NextRequest) {
   try {
-    const body = await request.json()
-    const { content, timestamp, videoId, userId } = body
+    const userId = request.headers.get('x-user-id')
+    if (!userId) {
+      return NextResponse.json({ error: 'User ID required' }, { status: 400 })
+    }
 
-    if (!content || timestamp === undefined || !videoId || !userId) {
+    const body = await request.json()
+    const { content, timestamp, videoId, endTime, category } = body
+
+    if (!content || timestamp === undefined || !videoId) {
       return NextResponse.json(
-        { error: 'content, timestamp, videoId, and userId are required' },
+        { error: 'content, timestamp, and videoId are required' },
         { status: 400 }
       )
+    }
+
+    // Verify user has edit access to this video
+    const access = await canAccessVideo(videoId, userId, true)
+    if (!access.allowed) {
+      return NextResponse.json({ error: 'Access denied' }, { status: 403 })
     }
 
     const annotation = await db.annotation.create({
       data: {
         content,
         timestamp,
+        ...(endTime !== undefined && { endTime: endTime || null }),
+        ...(category && { category }),
         videoId,
-        userId,
+        userId, // From header, NOT from client body
       },
       include: {
         user: { select: { id: true, name: true } },

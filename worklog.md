@@ -23,3 +23,26 @@ Stage Summary:
 - All 15 features implemented and build passes cleanly
 - Browser verified: onboarding, theme toggle, shortcuts panel, notification bell, sort dropdown, bulk actions, activity feed all render correctly
 - 8 new API routes, 6 new components, 95 i18n keys per language, 4 new DB models
+
+---
+Task ID: 2
+Agent: Main Agent
+Task: Per-account data isolation — ensure each user only sees their own data
+
+Work Log:
+- Audited all 39 API route files for proper user isolation
+- Found 4 CRITICAL and 4 MEDIUM security gaps
+- Created shared `canAccessVideo()` helper at `/api/lib/can-access-video.ts`
+- CRITICAL-1: Fixed `/api/users/route.ts` — GET now returns only authenticated user (was returning ALL users), POST now requires auth
+- CRITICAL-2: Fixed `/api/users/[id]/route.ts` — GET and PATCH now enforce id === userId (was allowing any user to read/modify any profile)
+- CRITICAL-3: Fixed `/api/annotations/route.ts` — replaced client-controlled `userId` from query/body with `x-user-id` header, added video access check
+- CRITICAL-4: Fixed `/api/videos/[id]/route.ts` DELETE — moved annotation deletion AFTER ownership verification (was deleting annotations for any video before checking ownership)
+- MEDIUM-1: Fixed `/api/annotations/[id]/reactions/route.ts` — added auth to GET, added video access check to both GET and POST
+- MEDIUM-2: Fixed `/api/videos/[id]/export-pdf/route.ts` — added `canAccessVideo()` check
+- MEDIUM-3: Fixed `/api/videos/[id]/summarize/route.ts` — added `canAccessVideo()` check
+- Refactored `/api/videos/[id]/annotations/route.ts` to import shared `canAccessVideo` instead of inline copy
+- Left `/api/profile` POST unauthenticated (needed for first-visit auto user creation)
+
+Stage Summary:
+- 8 files fixed, 1 new shared helper created, build passes cleanly
+- All API routes now enforce per-user data isolation via x-user-id header

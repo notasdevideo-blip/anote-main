@@ -1,6 +1,7 @@
 import { db } from '@/lib/db'
 import { NextRequest, NextResponse } from 'next/server'
 import { formatTimestamp } from '@/lib/api'
+import { canAccessVideo } from '@/app/api/lib/can-access-video'
 
 export async function GET(
   request: NextRequest,
@@ -13,6 +14,12 @@ export async function GET(
     }
 
     const { id: videoId } = await params
+
+    // Verify user has access to this video
+    const access = await canAccessVideo(videoId, userId)
+    if (!access.allowed) {
+      return NextResponse.json({ error: 'Access denied' }, { status: 403 })
+    }
 
     const video = await db.video.findUnique({
       where: { id: videoId },

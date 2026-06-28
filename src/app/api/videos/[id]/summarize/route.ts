@@ -2,6 +2,7 @@ import { db } from '@/lib/db'
 import { NextRequest, NextResponse } from 'next/server'
 import ZAI from 'z-ai-web-dev-sdk'
 import { formatTimestamp } from '@/lib/api'
+import { canAccessVideo } from '@/app/api/lib/can-access-video'
 
 const zai = new ZAI()
 
@@ -16,6 +17,12 @@ export async function POST(
     }
 
     const { id: videoId } = await params
+
+    // Verify user has access to this video
+    const access = await canAccessVideo(videoId, userId)
+    if (!access.allowed) {
+      return NextResponse.json({ error: 'Access denied' }, { status: 403 })
+    }
 
     const annotations = await db.annotation.findMany({
       where: { videoId },
