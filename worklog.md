@@ -46,3 +46,20 @@ Work Log:
 Stage Summary:
 - 8 files fixed, 1 new shared helper created, build passes cleanly
 - All API routes now enforce per-user data isolation via x-user-id header
+
+---
+Task ID: 3
+Agent: Main Agent
+Task: Add YouTube playlist import feature
+
+Work Log:
+- Created `/api/playlists/import/route.ts` — POST endpoint that accepts a YouTube playlist URL, fetches entries via RSS feed (with HTML scraping fallback), creates playlist + videos + playlist items in a single transaction
+- Extracts playlist ID from various URL formats (`?list=PLxxx`, raw ID)
+- Deduplicates videos (skips if user already has the youtubeId) and playlist items (catches unique constraint violations)
+- Created `ImportPlaylist.tsx` modal component — URL input, optional name field, auto-name from playlist ID, loading state, error display, backdrop blur
+- Updated `PlaylistManager.tsx` — added "Import" button next to "New Playlist", integrated modal, i18n-ized all remaining hardcoded strings
+- Added 14 i18n keys in `playlist` namespace (en + pt): title, newPlaylist, namePlaceholder, descPlaceholder, emptyDesc, noVideosYet, allVideosAdded, addVideo, importTitle, importDesc, importShort, importButton, importing, importError, importNote, playlistUrl, playlistName, autoName
+
+Stage Summary:
+- 1 new API route, 1 new component, 14 new i18n keys per language
+- Build passes cleanly, /api/playlists/import route registered

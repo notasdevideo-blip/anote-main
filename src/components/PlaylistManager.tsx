@@ -12,10 +12,13 @@ import {
   PlayCircle,
   MessageSquare,
   Check,
+  Import,
 } from 'lucide-react'
 import { useAppStore, type Playlist, type PlaylistVideoItem, type VideoWithCounts } from '@/store/useAppStore'
 import { apiFetch, timeAgo } from '@/lib/api'
 import { cn } from '@/lib/utils'
+import { useT } from '@/i18n'
+import { ImportPlaylist } from '@/components/ImportPlaylist'
 
 interface PlaylistManagerProps {
   videos: VideoWithCounts[]
@@ -23,6 +26,7 @@ interface PlaylistManagerProps {
 }
 
 export function PlaylistManager({ videos, openVideo }: PlaylistManagerProps) {
+  const t = useT()
   const {
     playlists,
     setPlaylists,
@@ -46,6 +50,7 @@ export function PlaylistManager({ videos, openVideo }: PlaylistManagerProps) {
   const [addVideoForId, setAddVideoForId] = useState<string | null>(null)
   const [addingVideoId, setAddingVideoId] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [showImport, setShowImport] = useState(false)
 
   const fetchPlaylists = useCallback(async () => {
     if (!userId) return
@@ -160,16 +165,26 @@ export function PlaylistManager({ videos, openVideo }: PlaylistManagerProps) {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <ListMusic className="w-4 h-4 text-violet-500" />
-          <h2 className="text-sm font-semibold text-foreground">Playlists</h2>
+          <h2 className="text-sm font-semibold text-foreground">{t('playlist.title')}</h2>
           {!loading && <span className="text-xs text-muted-foreground">({playlists.length})</span>}
         </div>
-        <button
-          onClick={() => setCreating(true)}
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-violet-600 dark:text-violet-400 hover:text-violet-800 dark:hover:text-violet-200 transition-colors"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          New Playlist
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            onClick={() => setShowImport(true)}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-red-600 dark:hover:text-red-400 transition-colors"
+            title={t('playlist.importTitle')}
+          >
+            <Import className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">{t('playlist.importShort')}</span>
+          </button>
+          <button
+            onClick={() => setCreating(true)}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-violet-600 dark:text-violet-400 hover:text-violet-800 dark:hover:text-violet-200 transition-colors"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            {t('playlist.newPlaylist')}
+          </button>
+        </div>
       </div>
 
       {/* Create form */}
@@ -187,7 +202,7 @@ export function PlaylistManager({ videos, openVideo }: PlaylistManagerProps) {
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleCreate()}
-                placeholder="Playlist name"
+                placeholder={t('playlist.namePlaceholder')}
                 autoFocus
                 className="w-full px-3 py-2 rounded-lg border border-violet-100 dark:border-violet-800/30 bg-white dark:bg-slate-950/50 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 transition-all"
               />
@@ -196,13 +211,13 @@ export function PlaylistManager({ videos, openVideo }: PlaylistManagerProps) {
                 value={newDesc}
                 onChange={(e) => setNewDesc(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleCreate()}
-                placeholder="Description (optional)"
+                placeholder={t('playlist.descPlaceholder')}
                 className="w-full px-3 py-2 rounded-lg border border-violet-100 dark:border-violet-800/30 bg-white dark:bg-slate-950/50 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 transition-all"
               />
               <div className="flex gap-2 justify-end">
-                <button onClick={() => { setCreating(false); setNewName(''); setNewDesc('') }} className="px-3 py-1.5 rounded-lg text-xs text-muted-foreground hover:bg-muted transition-colors">Cancel</button>
+                <button onClick={() => { setCreating(false); setNewName(''); setNewDesc('') }} className="px-3 py-1.5 rounded-lg text-xs text-muted-foreground hover:bg-muted transition-colors">{t('common.cancel')}</button>
                 <button onClick={handleCreate} disabled={saving || !newName.trim()} className="px-3 py-1.5 rounded-lg bg-violet-600 text-white text-xs font-medium hover:bg-violet-700 transition-colors disabled:opacity-50">
-                  {saving ? <div className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : 'Create'}
+                  {saving ? <div className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : t('common.create')}
                 </button>
               </div>
             </div>
@@ -226,7 +241,7 @@ export function PlaylistManager({ videos, openVideo }: PlaylistManagerProps) {
       ) : playlists.length === 0 ? (
         <div className="text-center py-8 rounded-xl border border-dashed border-violet-200 dark:border-violet-700/30">
           <ListMusic className="w-6 h-6 text-violet-300 mx-auto mb-2" />
-          <p className="text-xs text-muted-foreground">No playlists yet. Create one to group videos together.</p>
+          <p className="text-xs text-muted-foreground">{t('playlist.emptyDesc')}</p>
         </div>
       ) : (
         <div className="space-y-2">
@@ -313,7 +328,7 @@ export function PlaylistManager({ videos, openVideo }: PlaylistManagerProps) {
                                 </div>
                                 <div className="flex-1 min-w-0">
                                   <p className="text-xs font-medium text-foreground truncate">{item.video.title}</p>
-                                  <p className="text-[10px] text-muted-foreground">{item.video._count.annotations} notes</p>
+                                  <p className="text-[10px] text-muted-foreground">{item.video._count.annotations} {t('common.note')}</p>
                                 </div>
                                 <button
                                   onClick={(e) => { e.stopPropagation(); handleRemoveVideo(pl.id, item.videoId) }}
@@ -325,7 +340,7 @@ export function PlaylistManager({ videos, openVideo }: PlaylistManagerProps) {
                             ))}
                           </div>
                         ) : (
-                          <p className="text-xs text-muted-foreground text-center py-3">No videos yet. Add some below.</p>
+                          <p className="text-xs text-muted-foreground text-center py-3">{t('playlist.noVideosYet')}</p>
                         )}
 
                         {/* Add video section */}
@@ -334,7 +349,7 @@ export function PlaylistManager({ videos, openVideo }: PlaylistManagerProps) {
                             <div className="space-y-2">
                               <div className="max-h-40 overflow-y-auto space-y-1">
                                 {getAvailableVideos(pl).length === 0 ? (
-                                  <p className="text-[11px] text-muted-foreground text-center py-2">All your videos are in this playlist.</p>
+                                  <p className="text-[11px] text-muted-foreground text-center py-2">{t('playlist.allVideosAdded')}</p>
                                 ) : (
                                   getAvailableVideos(pl).map((v) => (
                                     <div
@@ -365,7 +380,7 @@ export function PlaylistManager({ videos, openVideo }: PlaylistManagerProps) {
                                 onClick={() => setAddVideoForId(null)}
                                 className="text-[10px] text-muted-foreground hover:text-foreground transition-colors"
                               >
-                                Done
+                                {t('common.close')}
                               </button>
                             </div>
                           ) : (
@@ -374,7 +389,7 @@ export function PlaylistManager({ videos, openVideo }: PlaylistManagerProps) {
                               className="w-full flex items-center justify-center gap-1.5 py-2 rounded-lg border border-dashed border-violet-200 dark:border-violet-700/30 text-xs text-muted-foreground hover:text-violet-600 hover:border-violet-400 dark:hover:border-violet-500 transition-colors"
                             >
                               <Plus className="w-3 h-3" />
-                              Add video
+                              {t('playlist.addVideo')}
                             </button>
                           )}
                         </div>
@@ -387,6 +402,12 @@ export function PlaylistManager({ videos, openVideo }: PlaylistManagerProps) {
           </AnimatePresence>
         </div>
       )}
+      {/* Import Modal */}
+      <ImportPlaylist
+        open={showImport}
+        onClose={() => setShowImport(false)}
+        onImported={fetchPlaylists}
+      />
     </div>
   )
 }

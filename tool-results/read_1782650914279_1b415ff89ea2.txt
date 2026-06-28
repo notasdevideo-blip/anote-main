@@ -1,0 +1,1144 @@
+     1→'use client'
+     2→
+     3→import { useState, useEffect, useCallback, useRef } from 'react'
+     4→import { motion, AnimatePresence } from 'framer-motion'
+     5→import { Plus, Search, PlayCircle, Sparkles, Users, Eye, Pencil, ExternalLink, FileText, X, Loader2, FolderPlus, ChevronDown, ChevronRight, Folder as FolderIcon, MoreHorizontal, Trash2, Check, ArrowUpDown, CheckSquare, Square, Camera } from 'lucide-react'
+     6→import { useAppStore, type VideoWithCounts, type Folder, type SortOption } from '@/store/useAppStore'
+     7→import { apiFetch, formatTimestamp, timeAgo } from '@/lib/api'
+     8→import { VideoCard, getFolderColor } from '@/components/VideoCard'
+     9→import { PlaylistManager } from '@/components/PlaylistManager'
+    10→import { AnnotationPlaylistManager } from '@/components/AnnotationPlaylistManager'
+    11→import { TimestampBadge } from '@/components/TimestampBadge'
+    12→import { ActivityFeed } from '@/components/ActivityFeed'
+    13→import { cn } from '@/lib/utils'
+    14→import { useT } from '@/i18n'
+    15→
+    16→/* ─── Highlight matching text ─── */
+    17→function HighlightText({ text, query }: { text: string; query: string }) {
+    18→  if (!query.trim()) return <>{text}</>
+    19→  const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    20→  const regex = new RegExp(`(${escaped})`, 'gi')
+    21→  const parts = text.split(regex)
+    22→  return (
+    23→    <>
+    24→      {parts.map((part, i) =>
+    25→        regex.test(part) ? (
+    26→          <mark key={i} className="bg-amber-200/80 dark:bg-amber-500/30 text-inherit rounded-sm px-0.5">
+    27→            {part}
+    28→          </mark>
+    29→        ) : (
+    30→          <span key={i}>{part}</span>
+    31→        )
+    32→      )}
+    33→    </>
+    34→  )
+    35→}
+    36→
+    37→/* ─── Folder color options ─── */
+    38→const FOLDER_COLOR_OPTIONS = [
+    39→  'violet', 'blue', 'emerald', 'amber', 'rose', 'cyan', 'orange', 'pink',
+    40→] as const
+    41→
+    42→/* ─── Folder Section ─── */
+    43→function FolderSection({
+    44→  folder,
+    45→  videos,
+    46→  openVideo,
+    47→  handleDelete,
+    48→  onMoveToFolder,
+    49→  allFolders,
+    50→  onUpdateFolder,
+    51→  onDeleteFolder,
+    52→ onCreateSubfolder,
+    53→  bulkMode,
+    54→  selectedVideoIds,
+    55→  onToggleVideoSelection,
+    56→}: {
+    57→  folder: Folder
+    58→  videos: VideoWithCounts[]
+    59→  openVideo: (v: VideoWithCounts) => void
+    60→  handleDelete: (id: string) => void
+    61→  onMoveToFolder: (videoId: string, folderId: string | null) => void
+    62→  allFolders: Folder[]
+    63→  onUpdateFolder: (id: string, data: Partial<Folder>) => void
+    64→  onDeleteFolder: (id: string) => void
+    65→  onCreateSubfolder?: (parentId: string) => void
+    66→  bulkMode?: boolean
+    67→  selectedVideoIds?: Set<string>
+    68→  onToggleVideoSelection?: (id: string) => void
+    69→}) {
+    70→  const { t } = useT()
+    71→  const [collapsed, setCollapsed] = useState(false)
+    72→  const [editing, setEditing] = useState(false)
+    73→  const [editName, setEditName] = useState(folder.name)
+    74→  const [showMenu, setShowMenu] = useState(false)
+    75→  const [selectedColor, setSelectedColor] = useState(folder.color)
+    76→  const menuRef = useRef<HTMLDivElement>(null)
+    77→
+    78→  useEffect(() => {
+    79→    if (showMenu) {
+    80→      const handler = (e: MouseEvent) => {
+    81→        if (menuRef.current && !menuRef.current.contains(e.target as Node)) setShowMenu(false)
+    82→      }
+    83→      document.addEventListener('mousedown', handler)
+    84→      return () => document.removeEventListener('mousedown', handler)
+    85→    }
+    86→  }, [showMenu])
+    87→
+    88→  const handleRename = async () => {
+    89→    if (!editName.trim() || editName === folder.name) { setEditing(false); return }
+    90→    try {
+    91→      const res = await apiFetch(`/api/folders/${folder.id}`, { method: 'PUT', body: JSON.stringify({ name: editName.trim(), color: selectedColor }) })
+    92→      onUpdateFolder(folder.id, res)
+    93→    } catch (err) {
+    94→      console.error(err)
+    95→    }
+    96→    setEditing(false)
+    97→  }
+    98→
+    99→  const handleDeleteFolder = async () => {
+   100→    if (!confirm(t('dashboard.deleteFolderConfirm'))) return
+   101→    try {
+   102→      await apiFetch(`/api/folders/${folder.id}`, { method: 'DELETE' })
+   103→      onDeleteFolder(folder.id)
+   104→    } catch (err) {
+   105→      console.error(err)
+   106→    }
+   107→  }
+   108→
+   109→  const handleColorChange = async (color: string) => {
+   110→    setSelectedColor(color)
+   111→    try {
+   112→      const res = await apiFetch(`/api/folders/${folder.id}`, { method: 'PUT', body: JSON.stringify({ color }) })
+   113→      onUpdateFolder(folder.id, res)
+   114→    } catch (err) {
+   115→      console.error(err)
+   116→    }
+   117→  }
+   118→
+   119→  const handleSetCoverImage = async () => {
+   120→    if (!videos.length) return
+   121→    const firstVideo = videos[0]
+   122→    try {
+   123→      const res = await apiFetch(`/api/folders/${folder.id}`, { method: 'PUT', body: JSON.stringify({ coverImage: firstVideo.thumbnailUrl }) })
+   124→      onUpdateFolder(folder.id, res)
+   125→    } catch (err) {
+   126→      console.error(err)
+   127→    }
+   128→  }
+   129→
+   130→  const color = getFolderColor(folder.color)
+   131→
+   132→  return (
+   133→    <div className="rounded-2xl border border-violet-100/80 dark:border-violet-800/20 bg-white/60 dark:bg-slate-950/30 backdrop-blur-sm overflow-hidden">
+   134→      {/* Folder header */}
+   135→      <button
+   136→        onClick={() => setCollapsed(!collapsed)}
+   137→        className="w-full flex items-center gap-3 px-4 py-3 hover:bg-violet-50/50 dark:hover:bg-violet-950/20 transition-colors"
+   138→      >
+   139→        <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 overflow-hidden" style={{ backgroundColor: folder.coverImage ? 'transparent' : `${color}15` }}>
+   140→          {folder.coverImage ? (
+   141→            <img src={folder.coverImage} alt={folder.name} className="w-full h-full object-cover" />
+   142→          ) : (
+   143→            <FolderIcon className="w-4 h-4" style={{ color }} />
+   144→          )}
+   145→        </div>
+   146→        <div className="flex-1 min-w-0 text-left">
+   147→          {editing ? (
+   148→            <input
+   149→              type="text"
+   150→              value={editName}
+   151→              onChange={(e) => setEditName(e.target.value)}
+   152→              onKeyDown={(e) => { if (e.key === 'Enter') handleRename(); if (e.key === 'Escape') setEditing(false) }}
+   153→              onClick={(e) => e.stopPropagation()}
+   154→              autoFocus
+   155→              className="text-sm font-semibold text-foreground bg-transparent border-b border-violet-300 dark:border-violet-600 outline-none w-full"
+   156→            />
+   157→          ) : (
+   158→            <h3 className="text-sm font-semibold text-foreground truncate">{folder.name}</h3>
+   159→          )}
+   160→          <p className="text-[10px] text-muted-foreground">{videos.length} {videos.length !== 1 ? t('common.videos') : t('common.video')}</p>
+   161→        </div>
+   162→        {/* Color picker (inline when editing) */}
+   163→        {editing && (
+   164→          <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+   165→            {FOLDER_COLOR_OPTIONS.map((c) => (
+   166→              <button
+   167→                key={c}
+   168→                onClick={() => handleColorChange(c)}
+   169→                className={cn(
+   170→                  'w-5 h-5 rounded-full border-2 transition-transform',
+   171→                  selectedColor === c ? 'border-foreground scale-110' : 'border-transparent hover:scale-110'
+   172→                )}
+   173→                style={{ backgroundColor: getFolderColor(c) }}
+   174→              />
+   175→            ))}
+   176→            <button onClick={handleRename} className="ml-1 p-1 rounded hover:bg-violet-100 dark:hover:bg-violet-900/30">
+   177→              <Check className="w-3.5 h-3.5 text-emerald-600" />
+   178→            </button>
+   179→          </div>
+   180→        )}
+   181→        {/* Actions */}
+   182→        <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+   183→          {!editing && (
+   184→            <div className="relative" ref={menuRef}>
+   185→              <button
+   186→                onClick={() => setShowMenu(!showMenu)}
+   187→                className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-violet-50 dark:hover:bg-violet-950/30 transition-colors"
+   188→              >
+   189→                <MoreHorizontal className="w-4 h-4" />
+   190→              </button>
+   191→              {showMenu && (
+   192→                <div className="absolute right-0 top-full mt-1 w-40 rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white dark:bg-slate-900 shadow-lg overflow-hidden z-50">
+   193→                  <button
+   194→                    onClick={() => { setEditing(true); setEditName(folder.name); setSelectedColor(folder.color); setShowMenu(false) }}
+   195→                    className="w-full text-left px-3 py-2 text-xs text-muted-foreground hover:text-foreground hover:bg-violet-50 dark:hover:bg-violet-950/30 flex items-center gap-2"
+   196→                  >
+   197→                    <Pencil className="w-3 h-3" /> {t('common.edit')}
+   198→                  </button>
+   199→                  {!folder.coverImage && videos.length > 0 && (
+   200→                    <button
+   201→                      onClick={() => { handleSetCoverImage(); setShowMenu(false) }}
+   202→                      className="w-full text-left px-3 py-2 text-xs text-muted-foreground hover:text-foreground hover:bg-violet-50 dark:hover:bg-violet-950/30 flex items-center gap-2"
+   203→                    >
+   204→                      <Camera className="w-3 h-3" /> {t('dashboard.coverImage')}
+   205→                    </button>
+   206→                  )}
+   207→                  {onCreateSubfolder && (
+   208→                    <button
+   209→                      onClick={() => { onCreateSubfolder(folder.id); setShowMenu(false) }}
+   210→                      className="w-full text-left px-3 py-2 text-xs text-muted-foreground hover:text-foreground hover:bg-violet-50 dark:hover:bg-violet-950/30 flex items-center gap-2"
+   211→                    >
+   212→                      <FolderPlus className="w-3 h-3" /> {t('dashboard.subfolder')}
+   213→                    </button>
+   214→                  )}
+   215→                  <button
+   216→                    onClick={() => { handleDeleteFolder(); setShowMenu(false) }}
+   217→                    className="w-full text-left px-3 py-2 text-xs text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20 flex items-center gap-2"
+   218→                  >
+   219→                    <Trash2 className="w-3 h-3" /> {t('common.delete')}
+   220→                  </button>
+   221→                </div>
+   222→              )}
+   223→            </div>
+   224→          )}
+   225→          {collapsed ? <ChevronRight className="w-4 h-4 text-muted-foreground" /> : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
+   226→        </div>
+   227→      </button>
+   228→
+   229→      {/* Folder videos */}
+   230→      <AnimatePresence>
+   231→        {!collapsed && (
+   232→          <motion.div
+   233→            initial={{ height: 0, opacity: 0 }}
+   234→            animate={{ height: 'auto', opacity: 1 }}
+   235→            exit={{ height: 0, opacity: 0 }}
+   236→            transition={{ duration: 0.2 }}
+   237→            className="overflow-hidden"
+   238→          >
+   239→            <div className="px-4 pb-4">
+   240→              {onCreateSubfolder && (
+   241→                <div className="flex items-center justify-end mb-2">
+   242→                  <button
+   243→                    onClick={() => onCreateSubfolder(folder.id)}
+   244→                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-medium text-violet-600 dark:text-violet-400 hover:bg-violet-50 dark:hover:bg-violet-950/30 transition-colors"
+   245→                  >
+   246→                    <Plus className="w-3 h-3" />
+   247→                    {t('dashboard.subfolder')}
+   248→                  </button>
+   249→                </div>
+   250→              )}
+   251→              {videos.length > 0 ? (
+   252→                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+   253→                  <AnimatePresence>
+   254→                    {videos.map((video, i) => (
+   255→                      <div key={video.id} className="relative">
+   256→                        {bulkMode && onToggleVideoSelection && (
+   257→                          <button
+   258→                            onClick={(e) => { e.stopPropagation(); onToggleVideoSelection(video.id) }}
+   259→                            className="absolute top-2 left-2 z-10 w-6 h-6 rounded-md border-2 flex items-center justify-center transition-colors bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm"
+   260→                            style={{ borderColor: selectedVideoIds?.has(video.id) ? '#8b5cf6' : 'rgba(139,92,246,0.3)' }}
+   261→                          >
+   262→                            {selectedVideoIds?.has(video.id) && <CheckSquare className="w-4 h-4 text-violet-600" />}
+   263→                          </button>
+   264→                        )}
+   265→                        <VideoCard
+   266→                          video={video}
+   267→                          index={i}
+   268→                          onClick={() => bulkMode && onToggleVideoSelection ? onToggleVideoSelection(video.id) : openVideo(video)}
+   269→                          onDelete={() => handleDelete(video.id)}
+   270→                          onMoveToFolder={onMoveToFolder}
+   271→                          folders={allFolders}
+   272→                        />
+   273→                      </div>
+   274→                    ))}
+   275→                  </AnimatePresence>
+   276→                </div>
+   277→              ) : (
+   278→                <p className="text-xs text-muted-foreground text-center py-6">{t('dashboard.noVideos')}</p>
+   279→              )}
+   280→            </div>
+   281→          </motion.div>
+   282→        )}
+   283→      </AnimatePresence>
+   284→    </div>
+   285→  )
+   286→}
+   287→
+   288→/* ─── Types ─── */
+   289→interface SharedVideoItem {
+   290→  id: string
+   291→  token: string
+   292→  videoId: string
+   293→  ownerId: string
+   294→  sharedWithEmail: string
+   295→  permission: 'view' | 'edit'
+   296→  isActive: boolean
+   297→  createdAt: string
+   298→  video: {
+   299→    id: string
+   300→    youtubeUrl: string
+   301→    youtubeId: string
+   302→    title: string
+   303→    thumbnailUrl: string
+   304→    _count: { annotations: number }
+   305→    user: { id: string; name: string }
+   306→  }
+   307→  owner: { id: string; name: string; email: string }
+   308→}
+   309→
+   310→interface SearchVideo {
+   311→  id: string
+   312→  youtubeUrl: string
+   313→  youtubeId: string
+   314→  title: string
+   315→  thumbnailUrl: string
+   316→  _count: { annotations: number }
+   317→}
+   318→
+   319→interface SearchAnnotation {
+   320→  id: string
+   321→  content: string
+   322→  timestamp: number
+   323→  createdAt: string
+   324→  video: { id: string; title: string; youtubeId: string; thumbnailUrl: string }
+   325→}
+   326→
+   327→/* ─── Sort utility ─── */
+   328→const sortVideos = (list: VideoWithCounts[], sortBy: SortOption): VideoWithCounts[] => {
+   329→  const sorted = [...list]
+   330→  switch (sortBy) {
+   331→    case 'newest': sorted.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()); break
+   332→    case 'oldest': sorted.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()); break
+   333→    case 'titleAsc': sorted.sort((a, b) => a.title.localeCompare(b.title)); break
+   334→    case 'titleDesc': sorted.sort((a, b) => b.title.localeCompare(a.title)); break
+   335→    case 'mostAnnotations': sorted.sort((a, b) => b._count.annotations - a._count.annotations); break
+   336→    case 'leastAnnotations': sorted.sort((a, b) => a._count.annotations - b._count.annotations); break
+   337→  }
+   338→  return sorted
+   339→}
+   340→
+   341→/* ─── Dashboard ─── */
+   342→export function Dashboard() {
+   343→  const { t } = useT()
+   344→  const { videos, setVideos, folders, setFolders, addFolder, updateFolder, removeFolder, setView, setCurrentVideo, setCurrentAnnotations, userId, sortBy, setSortBy, selectedVideoIds, toggleVideoSelection, selectAllVideos, deselectAllVideos } = useAppStore()
+   345→  const [loading, setLoading] = useState(true)
+   346→  const [search, setSearch] = useState('')
+   347→  const [searchResults, setSearchResults] = useState<{ videos: SearchVideo[]; annotations: SearchAnnotation[] } | null>(null)
+   348→  const [searchLoading, setSearchLoading] = useState(false)
+   349→  const [sharedVideos, setSharedVideos] = useState<SharedVideoItem[]>([])
+   350→  const [sharedLoading, setSharedLoading] = useState(true)
+   351→  const [creatingFolder, setCreatingFolder] = useState(false)
+   352→  const [newFolderName, setNewFolderName] = useState('')
+   353→  const [newFolderColor, setNewFolderColor] = useState('violet')
+   354→  const [bulkMode, setBulkMode] = useState(false)
+   355→  const [bulkFolderId, setBulkFolderId] = useState<string | null>(null)
+   356→  const [bulkDeleting, setBulkDeleting] = useState(false)
+   357→  const [creatingSubfolderParentId, setCreatingSubfolderParentId] = useState<string | null>(null)
+   358→  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+   359→
+   360→  const isSearching = search.trim().length >= 2
+   361→
+   362→  const fetchVideos = useCallback(async () => {
+   363→    if (!userId) return
+   364→    try {
+   365→      setLoading(true)
+   366→      const data = await apiFetch('/api/videos')
+   367→      setVideos(data)
+   368→    } catch (err) {
+   369→      console.error(err)
+   370→    } finally {
+   371→      setLoading(false)
+   372→    }
+   373→  }, [userId, setVideos])
+   374→
+   375→  const fetchFolders = useCallback(async () => {
+   376→    if (!userId) return
+   377→    try {
+   378→      const data = await apiFetch('/api/folders')
+   379→      setFolders(data)
+   380→    } catch (err) {
+   381→      console.error(err)
+   382→    }
+   383→  }, [userId, setFolders])
+   384→
+   385→  const fetchShared = useCallback(async () => {
+   386→    if (!userId) return
+   387→    try {
+   388→      setSharedLoading(true)
+   389→      const data = await apiFetch('/api/shared')
+   390→      setSharedVideos(data)
+   391→    } catch (err) {
+   392→      console.error(err)
+   393→    } finally {
+   394→      setSharedLoading(false)
+   395→    }
+   396→  }, [userId])
+   397→
+   398→  useEffect(() => {
+   399→    fetchVideos()
+   400→    fetchFolders()
+   401→    fetchShared()
+   402→  }, [fetchVideos, fetchFolders, fetchShared])
+   403→
+   404→  /* Debounced search */
+   405→  useEffect(() => {
+   406→    if (debounceRef.current) clearTimeout(debounceRef.current)
+   407→
+   408→    if (!isSearching) {
+   409→      setSearchResults(null)
+   410→      setSearchLoading(false)
+   411→      return
+   412→    }
+   413→
+   414→    setSearchLoading(true)
+   415→    debounceRef.current = setTimeout(async () => {
+   416→      try {
+   417→        const data = await apiFetch(`/api/search?q=${encodeURIComponent(search.trim())}`)
+   418→        setSearchResults(data)
+   419→      } catch {
+   420→        setSearchResults(null)
+   421→      } finally {
+   422→        setSearchLoading(false)
+   423→      }
+   424→    }, 300)
+   425→
+   426→    return () => {
+   427→      if (debounceRef.current) clearTimeout(debounceRef.current)
+   428→    }
+   429→  }, [search])
+   430→
+   431→  const handleDelete = async (id: string) => {
+   432→    if (!confirm(t('dashboard.deleteConfirm'))) return
+   433→    try {
+   434→      await apiFetch(`/api/videos/${id}`, { method: 'DELETE' })
+   435→      setVideos(videos.filter((v) => v.id !== id))
+   436→    } catch (err) {
+   437→      console.error(err)
+   438→    }
+   439→  }
+   440→
+   441→  const openVideo = (video: VideoWithCounts) => {
+   442→    setCurrentVideo(video)
+   443→    setView('annotate')
+   444→  }
+   445→
+   446→  const openAnnotation = async (annotation: SearchAnnotation) => {
+   447→    try {
+   448→      const video = await apiFetch(`/api/videos/${annotation.video.id}`)
+   449→      const annotations = await apiFetch(`/api/videos/${annotation.video.id}/annotations`)
+   450→
+   451→      const videoObj: VideoWithCounts = {
+   452→        id: video.id,
+   453→        youtubeUrl: video.youtubeUrl,
+   454→        youtubeId: video.youtubeId,
+   455→        title: video.title,
+   456→        thumbnailUrl: video.thumbnailUrl,
+   457→        filePath: video.filePath || '',
+   458→        fileSize: 0,
+   459→        userId: video.userId || '',
+   460→        folderId: video.folderId || null,
+   461→        createdAt: video.createdAt,
+   462→        updatedAt: video.updatedAt || video.createdAt,
+   463→        _count: { annotations: annotations.length },
+   464→      }
+   465→
+   466→      useAppStore.getState().setCurrentVideo(videoObj)
+   467→      useAppStore.getState().setCurrentAnnotations(annotations)
+   468→      setView('annotate')
+   469→    } catch (err) {
+   470→      console.error('Failed to open annotation:', err)
+   471→    }
+   472→  }
+   473→
+   474→  const openSharedVideo = async (share: SharedVideoItem) => {
+   475→    if (!userId) return
+   476→    try {
+   477→      const data = await apiFetch(`/api/shares/${share.token}`)
+   478→      const { video, share: shareInfo } = data
+   479→
+   480→      const videoObj: VideoWithCounts = {
+   481→        id: video.id,
+   482→        youtubeUrl: video.youtubeUrl,
+   483→        youtubeId: video.youtubeId,
+   484→        title: video.title,
+   485→        thumbnailUrl: video.thumbnailUrl,
+   486→        filePath: video.filePath || '',
+   487→        fileSize: 0,
+   488→        userId: video.userId || '',
+   489→        folderId: null,
+   490→        createdAt: video.createdAt,
+   491→        updatedAt: video.createdAt,
+   492→        _count: { annotations: video.annotations?.length || 0 },
+   493→      }
+   494→
+   495→      useAppStore.getState().setCurrentVideo(videoObj)
+   496→      useAppStore.getState().setCurrentAnnotations(video.annotations || [])
+   497→      useAppStore.getState().setSharedVideoPermission(shareInfo.effectivePermission)
+   498→      setView('annotate')
+   499→    } catch (err) {
+   500→      console.error('Failed to open shared video:', err)
+   501→    }
+   502→  }
+   503→
+   504→  const clearSearch = () => {
+   505→    setSearch('')
+   506→    setSearchResults(null)
+   507→  }
+   508→
+   509→  const handleCreateFolder = async (parentId?: string | null) => {
+   510→    if (!newFolderName.trim()) return
+   511→    try {
+   512→      const folder = await apiFetch('/api/folders', {
+   513→        method: 'POST',
+   514→        body: JSON.stringify({ name: newFolderName.trim(), color: newFolderColor, parentId: parentId || null }),
+   515→      })
+   516→      addFolder(folder)
+   517→      setNewFolderName('')
+   518→      setNewFolderColor('violet')
+   519→      setCreatingFolder(false)
+   520→      setCreatingSubfolderParentId(null)
+   521→    } catch (err) {
+   522→      console.error(err)
+   523→    }
+   524→  }
+   525→
+   526→  const handleMoveToFolder = async (videoId: string, folderId: string | null) => {
+   527→    try {
+   528→      await apiFetch(`/api/videos/${videoId}`, {
+   529→        method: 'PUT',
+   530→        body: JSON.stringify({ folderId }),
+   531→      })
+   532→      useAppStore.getState().updateVideoFolder(videoId, folderId)
+   533→    } catch (err) {
+   534→      console.error(err)
+   535→    }
+   536→  }
+   537→
+   538→  const handleBulkDelete = async () => {
+   539→    if (!confirm(t('bulk.deleteConfirm', { count: selectedVideoIds.size }))) return
+   540→    setBulkDeleting(true)
+   541→    try {
+   542→      for (const id of selectedVideoIds) {
+   543→        await apiFetch(`/api/videos/${id}`, { method: 'DELETE' })
+   544→      }
+   545→      setVideos(videos.filter((v) => !selectedVideoIds.has(v.id)))
+   546→      deselectAllVideos()
+   547→      setBulkMode(false)
+   548→    } catch (err) {
+   549→      console.error(err)
+   550→    } finally {
+   551→      setBulkDeleting(false)
+   552→    }
+   553→  }
+   554→
+   555→  const handleBulkMove = async () => {
+   556→    if (!bulkFolderId) return
+   557→    try {
+   558→      for (const id of selectedVideoIds) {
+   559→        await apiFetch(`/api/videos/${id}`, {
+   560→          method: 'PUT',
+   561→          body: JSON.stringify({ folderId: bulkFolderId }),
+   562→        })
+   563→        useAppStore.getState().updateVideoFolder(id, bulkFolderId)
+   564→      }
+   565→      deselectAllVideos()
+   566→      setBulkMode(false)
+   567→      setBulkFolderId(null)
+   568→    } catch (err) {
+   569→      console.error(err)
+   570→    }
+   571→  }
+   572→
+   573→  const allVideoIds = videos.map((v) => v.id)
+   574→  const exitBulkMode = () => { setBulkMode(false); deselectAllVideos() }
+   575→
+   576→  const toggleBulkMode = () => {
+   577→    if (bulkMode) {
+   578→      exitBulkMode()
+   579→    } else {
+   580→      setBulkMode(true)
+   581→    }
+   582→  }
+   583→
+   584→  const totalResults = searchResults
+   585→    ? searchResults.videos.length + searchResults.annotations.length
+   586→    : 0
+   587→
+   588→  // Group videos by folder and apply sorting
+   589→  const folderVideosMap = new Map<string, VideoWithCounts[]>()
+   590→  const uncategorizedVideosRaw: VideoWithCounts[] = []
+   591→  for (const v of videos) {
+   592→    if (v.folderId) {
+   593→      const existing = folderVideosMap.get(v.folderId) || []
+   594→      existing.push(v)
+   595→      folderVideosMap.set(v.folderId, existing)
+   596→    } else {
+   597→      uncategorizedVideosRaw.push(v)
+   598→    }
+   599→  }
+   600→  const uncategorizedVideos = sortVideos(uncategorizedVideosRaw, sortBy)
+   601→  // Sort each folder's videos
+   602→  const sortedFolderVideosMap = new Map<string, VideoWithCounts[]>()
+   603→  for (const [folderId, vids] of folderVideosMap) {
+   604→    sortedFolderVideosMap.set(folderId, sortVideos(vids, sortBy))
+   605→  }
+   606→
+   607→  return (
+   608→    <div className="space-y-8">
+   609→      {/* Header */}
+   610→      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+   611→        <div>
+   612→          <h1 className="text-2xl md:text-3xl font-bold text-foreground">
+   613→            {t('dashboard.title')}
+   614→          </h1>
+   615→          <p className="text-sm text-muted-foreground mt-1">
+   616→            {t('dashboard.videoCount', { count: videos.length, plural: videos.length !== 1 ? 's' : '' })}
+   617→          </p>
+   618→        </div>
+   619→        <div className="flex items-center gap-2 flex-wrap">
+   620→          {/* Sort dropdown */}
+   621→          <div className="inline-flex items-center gap-2">
+   622→            <ArrowUpDown className="w-4 h-4 text-muted-foreground" />
+   623→            <select
+   624→              value={sortBy}
+   625→              onChange={(e) => setSortBy(e.target.value as SortOption)}
+   626→              className="px-3 py-2.5 rounded-xl border border-violet-200 dark:border-violet-700/50 text-sm font-medium text-violet-700 dark:text-violet-300 bg-white dark:bg-slate-950/50 hover:bg-violet-50 dark:hover:bg-violet-950/30 transition-colors appearance-none cursor-pointer pr-8 focus:outline-none focus:ring-2 focus:ring-violet-500"
+   627→            >
+   628→              <option value="newest">{t('sort.newest')}</option>
+   629→              <option value="oldest">{t('sort.oldest')}</option>
+   630→              <option value="titleAsc">{t('sort.titleAsc')}</option>
+   631→              <option value="titleDesc">{t('sort.titleDesc')}</option>
+   632→              <option value="mostAnnotations">{t('sort.mostAnnotations')}</option>
+   633→              <option value="leastAnnotations">{t('sort.leastAnnotations')}</option>
+   634→            </select>
+   635→          </div>
+   636→          {/* Bulk select toggle */}
+   637→          <button
+   638→            onClick={toggleBulkMode}
+   639→            className={cn(
+   640→              'inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border text-sm font-medium transition-colors',
+   641→              bulkMode
+   642→                ? 'bg-violet-600 text-white border-violet-600'
+   643→                : 'border-violet-200 dark:border-violet-700/50 text-violet-700 dark:text-violet-300 hover:bg-violet-50 dark:hover:bg-violet-950/30'
+   644→            )}
+   645→          >
+   646→            {bulkMode ? <CheckSquare className="w-4 h-4" /> : <Square className="w-4 h-4" />}
+   647→            {t('dashboard.bulkActions')}
+   648→          </button>
+   649→          <button
+   650→            onClick={() => setCreatingFolder(!creatingFolder)}
+   651→            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-violet-200 dark:border-violet-700/50 text-sm font-medium text-violet-700 dark:text-violet-300 hover:bg-violet-50 dark:hover:bg-violet-950/30 transition-colors"
+   652→          >
+   653→            <FolderPlus className="w-4 h-4" />
+   654→            {t('dashboard.newFolder')}
+   655→          </button>
+   656→          <button
+   657→            onClick={() => {
+   658→              setCurrentVideo(null)
+   659→              setView('annotate')
+   660→            }}
+   661→            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 text-white text-sm font-medium shadow-lg shadow-violet-500/25 hover:shadow-violet-500/40 hover:from-violet-700 hover:to-purple-700 transition-all duration-200 active:scale-[0.98]"
+   662→          >
+   663→            <Plus className="w-4 h-4" />
+   664→            {t('dashboard.newAnnotation')}
+   665→          </button>
+   666→        </div>
+   667→      </div>
+   668→
+   669→      {/* Create folder inline form */}
+   670→      <AnimatePresence>
+   671→        {creatingFolder && (
+   672→          <motion.div
+   673→            initial={{ opacity: 0, height: 0 }}
+   674→            animate={{ opacity: 1, height: 'auto' }}
+   675→            exit={{ opacity: 0, height: 0 }}
+   676→            className="overflow-hidden"
+   677→          >
+   678→            <div className="flex items-center gap-3 p-4 rounded-2xl border border-violet-200 dark:border-violet-700/40 bg-violet-50/50 dark:bg-violet-950/20">
+   679→              <input
+   680→                type="text"
+   681→                value={newFolderName}
+   682→                onChange={(e) => setNewFolderName(e.target.value)}
+   683→                onKeyDown={(e) => { if (e.key === 'Enter') handleCreateFolder(creatingSubfolderParentId); if (e.key === 'Escape') { setCreatingFolder(false); setCreatingSubfolderParentId(null) } }}
+   684→                placeholder={t('dashboard.folderName')}
+   685→                autoFocus
+   686→                className="flex-1 px-3 py-2 text-sm rounded-xl border border-violet-200 dark:border-violet-700/40 bg-white dark:bg-slate-950/50 focus:outline-none focus:ring-2 focus:ring-violet-500"
+   687→              />
+   688→              <div className="flex items-center gap-1">
+   689→                {FOLDER_COLOR_OPTIONS.map((c) => (
+   690→                  <button
+   691→                    key={c}
+   692→                    onClick={() => setNewFolderColor(c)}
+   693→                    className={cn(
+   694→                      'w-6 h-6 rounded-full border-2 transition-transform',
+   695→                      newFolderColor === c ? 'border-foreground scale-110' : 'border-transparent hover:scale-110'
+   696→                    )}
+   697→                    style={{ backgroundColor: getFolderColor(c) }}
+   698→                  />
+   699→                ))}
+   700→              </div>
+   701→              <button
+   702→                onClick={() => handleCreateFolder(creatingSubfolderParentId)}
+   703→                disabled={!newFolderName.trim()}
+   704→                className="px-4 py-2 text-sm font-medium rounded-xl bg-violet-600 text-white hover:bg-violet-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+   705→              >
+   706→                {t('dashboard.createFolder')}
+   707→              </button>
+   708→              <button
+   709→                onClick={() => { setCreatingFolder(false); setCreatingSubfolderParentId(null) }}
+   710→                className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-violet-100 dark:hover:bg-violet-900/30 transition-colors"
+   711→              >
+   712→                <X className="w-4 h-4" />
+   713→              </button>
+   714→            </div>
+   715→          </motion.div>
+   716→        )}
+   717→      </AnimatePresence>
+   718→
+   719→      {/* Search bar */}
+   720→      <div className="relative group">
+   721→        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+   722→        <input
+   723→          type="text"
+   724→          placeholder={t('common.search')}
+   725→          value={search}
+   726→          onChange={(e) => setSearch(e.target.value)}
+   727→          className={cn(
+   728→            'w-full pl-10 pr-4 py-2.5 rounded-xl border bg-white/80 dark:bg-slate-950/50 text-sm backdrop-blur-sm transition-all',
+   729→            isSearching
+   730→              ? 'border-violet-400 dark:border-violet-500 ring-2 ring-violet-500/20'
+   731→              : 'border-violet-100 dark:border-violet-800/30 focus:ring-2 focus:ring-violet-500/20 focus:border-violet-400 dark:focus:border-violet-500'
+   732→          )}
+   733→        />
+   734→        {search && (
+   735→          <button
+   736→            onClick={clearSearch}
+   737→            className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+   738→          >
+   739→            <X className="w-3.5 h-3.5" />
+   740→          </button>
+   741→        )}
+   742→      </div>
+   743→
+   744→      {/* ═══ SEARCH RESULTS MODE ═══ */}
+   745→      {isSearching ? (
+   746→        <AnimatePresence mode="wait">
+   747→          {searchLoading ? (
+   748→            <motion.div
+   749→              key="loading"
+   750→              initial={{ opacity: 0, y: 8 }}
+   751→              animate={{ opacity: 1, y: 0 }}
+   752→              exit={{ opacity: 0, y: -8 }}
+   753→              className="flex items-center justify-center gap-2 py-12"
+   754→            >
+   755→              <Loader2 className="w-5 h-5 text-violet-500 animate-spin" />
+   756→              <span className="text-sm text-muted-foreground">{t('common.searching')}</span>
+   757→            </motion.div>
+   758→          ) : (!searchResults || totalResults === 0) ? (
+   759→            <motion.div
+   760→              key="empty"
+   761→              initial={{ opacity: 0, scale: 0.95 }}
+   762→              animate={{ opacity: 1, scale: 1 }}
+   763→              exit={{ opacity: 0 }}
+   764→              className="flex flex-col items-center justify-center py-16 text-center"
+   765→            >
+   766→              <div className="w-16 h-16 rounded-2xl bg-violet-100 dark:bg-violet-900/30 flex items-center justify-center mb-4">
+   767→                <Search className="w-8 h-8 text-violet-400" />
+   768→              </div>
+   769→              <h3 className="text-lg font-semibold text-foreground">{t('common.noResults')}</h3>
+   770→              <p className="text-sm text-muted-foreground mt-1 max-w-xs">
+   771→                {t('common.noMatch', { query: search.trim() })}
+   772→              </p>
+   773→            </motion.div>
+   774→          ) : (
+   775→            <motion.div
+   776→              key="results"
+   777→              initial={{ opacity: 0, y: 8 }}
+   778→              animate={{ opacity: 1, y: 0 }}
+   779→              exit={{ opacity: 0, y: -8 }}
+   780→              className="space-y-8"
+   781→            >
+   782→              <p className="text-xs text-muted-foreground">
+   783→                {totalResults} {totalResults !== 1 ? t('common.results') : t('common.result')} {t('common.forQuery', { query: search.trim() })}
+   784→              </p>
+   785→
+   786→              {searchResults.videos.length > 0 && (
+   787→                <div>
+   788→                  <div className="flex items-center gap-2 mb-4">
+   789→                    <Sparkles className="w-4 h-4 text-violet-500" />
+   790→                    <h2 className="text-sm font-semibold text-foreground">{t('dashboard.matchingVideos')}</h2>
+   791→                    <span className="text-xs text-muted-foreground">({searchResults.videos.length})</span>
+   792→                  </div>
+   793→                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+   794→                    {searchResults.videos.map((sv) => {
+   795→                      const fullVideo = videos.find((v) => v.id === sv.id)
+   796→                      return fullVideo ? (
+   797→                        <VideoCard key={sv.id} video={fullVideo} index={0} onClick={() => openVideo(fullVideo)} onDelete={() => handleDelete(fullVideo.id)} onMoveToFolder={handleMoveToFolder} folders={folders} />
+   798→                      ) : (
+   799→                        <motion.div
+   800→                          key={sv.id}
+   801→                          initial={{ opacity: 0, y: 12 }}
+   802→                          animate={{ opacity: 1, y: 0 }}
+   803→                          className="group rounded-2xl border border-violet-100 dark:border-violet-800/30 bg-white/80 dark:bg-slate-950/40 backdrop-blur-sm overflow-hidden hover:border-violet-300 dark:hover:border-violet-600/50 hover:shadow-lg hover:shadow-violet-500/5 transition-all duration-200 cursor-pointer"
+   804→                          onClick={() => openAnnotation({ id: '', content: '', timestamp: 0, createdAt: '', video: sv })}
+   805→                        >
+   806→                          <div className="relative aspect-video bg-muted overflow-hidden">
+   807→                            {sv.thumbnailUrl ? (
+   808→                              <img src={sv.thumbnailUrl} alt={sv.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+   809→                            ) : (
+   810→                              <div className="w-full h-full flex items-center justify-center"><PlayCircle className="w-10 h-10 text-violet-300" /></div>
+   811→                            )}
+   812→                          </div>
+   813→                          <div className="p-4">
+   814→                            <h3 className="text-sm font-medium text-foreground leading-snug line-clamp-2 mb-2">
+   815→                              <HighlightText text={sv.title} query={search.trim()} />
+   816→                            </h3>
+   817→                            <span className="text-[10px] text-muted-foreground">{sv._count.annotations} {t('common.note')}</span>
+   818→                          </div>
+   819→                        </motion.div>
+   820→                      )
+   821→                    })}
+   822→                  </div>
+   823→                </div>
+   824→              )}
+   825→
+   826→              {searchResults.annotations.length > 0 && (
+   827→                <div>
+   828→                  <div className="flex items-center gap-2 mb-4">
+   829→                    <FileText className="w-4 h-4 text-violet-500" />
+   830→                    <h2 className="text-sm font-semibold text-foreground">{t('dashboard.matchingAnnotations')}</h2>
+   831→                    <span className="text-xs text-muted-foreground">({searchResults.annotations.length})</span>
+   832→                  </div>
+   833→                  <div className="space-y-2">
+   834→                    <AnimatePresence>
+   835→                      {searchResults.annotations.map((a, i) => (
+   836→                        <motion.div
+   837→                          key={a.id}
+   838→                          initial={{ opacity: 0, x: -12 }}
+   839→                          animate={{ opacity: 1, x: 0 }}
+   840→                          transition={{ delay: i * 0.03 }}
+   841→                          onClick={() => openAnnotation(a)}
+   842→                          className="flex items-start gap-3 px-4 py-3 rounded-xl bg-white/60 dark:bg-slate-950/40 border border-violet-50 dark:border-violet-800/10 hover:border-violet-200 dark:hover:border-violet-700/40 hover:shadow-sm hover:shadow-violet-500/5 cursor-pointer transition-all group/ann"
+   843→                        >
+   844→                          <div className="w-16 h-9 rounded-lg overflow-hidden flex-shrink-0 bg-muted">
+   845→                            {a.video.thumbnailUrl ? (
+   846→                              <img src={a.video.thumbnailUrl} alt="" className="w-full h-full object-cover" />
+   847→                            ) : (
+   848→                              <div className="w-full h-full flex items-center justify-center"><PlayCircle className="w-4 h-4 text-violet-300" /></div>
+   849→                            )}
+   850→                          </div>
+   851→                          <div className="flex-1 min-w-0">
+   852→                            <p className="text-sm text-foreground/90 leading-relaxed line-clamp-2">
+   853→                              <HighlightText text={a.content} query={search.trim()} />
+   854→                            </p>
+   855→                            <div className="flex items-center gap-2 mt-1.5">
+   856→                              <TimestampBadge seconds={a.timestamp} />
+   857→                              <span className="text-[11px] text-muted-foreground truncate">
+   858→                                <HighlightText text={a.video.title} query={search.trim()} />
+   859→                              </span>
+   860→                            </div>
+   861→                          </div>
+   862→                          <span className="text-[10px] text-muted-foreground/60 flex-shrink-0 mt-0.5">
+   863→                            {timeAgo(a.createdAt)}
+   864→                          </span>
+   865→                        </motion.div>
+   866→                      ))}
+   867→                    </AnimatePresence>
+   868→                  </div>
+   869→                </div>
+   870→              )}
+   871→            </motion.div>
+   872→          )}
+   873→        </AnimatePresence>
+   874→      ) : (
+   875→        <div>
+   876→
+   877→          {/* Shared with me section */}
+   878→          {!sharedLoading && sharedVideos.length > 0 && (
+   879→            <div>
+   880→              <div className="flex items-center gap-2 mb-4">
+   881→                <Users className="w-4 h-4 text-violet-500" />
+   882→                <h2 className="text-sm font-semibold text-foreground">{t('dashboard.sharedWithMe')}</h2>
+   883→                <span className="text-xs text-muted-foreground">({sharedVideos.length})</span>
+   884→              </div>
+   885→              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+   886→                <AnimatePresence>
+   887→                  {sharedVideos.map((share, i) => (
+   888→                    <motion.div
+   889→                      key={share.id}
+   890→                      initial={{ opacity: 0, y: 12 }}
+   891→                      animate={{ opacity: 1, y: 0 }}
+   892→                      transition={{ delay: i * 0.05 }}
+   893→                      className="group rounded-2xl border border-violet-100 dark:border-violet-800/30 bg-white/80 dark:bg-slate-950/40 backdrop-blur-sm overflow-hidden hover:border-violet-300 dark:hover:border-violet-600/50 hover:shadow-lg hover:shadow-violet-500/5 transition-all duration-200 cursor-pointer"
+   894→                      onClick={() => openSharedVideo(share)}
+   895→                    >
+   896→                      <div className="relative aspect-video bg-muted overflow-hidden">
+   897→                        {share.video.thumbnailUrl ? (
+   898→                          <img
+   899→                            src={share.video.thumbnailUrl}
+   900→                            alt={share.video.title}
+   901→                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+   902→                          />
+   903→                        ) : (
+   904→                          <div className="w-full h-full flex items-center justify-center">
+   905→                            <PlayCircle className="w-10 h-10 text-violet-300" />
+   906→                          </div>
+   907→                        )}
+   908→                        <div className={cn(
+   909→                          'absolute top-2 right-2 inline-flex items-center gap-1 rounded-lg text-[10px] font-medium px-2 py-1 border backdrop-blur-sm',
+   910→                          share.permission === 'edit'
+   911→                            ? 'bg-emerald-100/90 text-emerald-700 border-emerald-300/50'
+   912→                            : 'bg-blue-100/90 text-blue-700 border-blue-300/50'
+   913→                        )}>
+   914→                          {share.permission === 'edit' ? <Pencil className="w-2.5 h-2.5" /> : <Eye className="w-2.5 h-2.5" />}
+   915→                          {share.permission === 'edit' ? t('dashboard.canEdit') : t('dashboard.canView')}
+   916→                        </div>
+   917→                        <div className="absolute bottom-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity">
+   918→                          <div className="w-7 h-7 rounded-lg bg-white/90 dark:bg-slate-900/90 flex items-center justify-center shadow-md">
+   919→                            <ExternalLink className="w-3.5 h-3.5 text-violet-600" />
+   920→                          </div>
+   921→                        </div>
+   922→                      </div>
+   923→                      <div className="p-4">
+   924→                        <h3 className="text-sm font-medium text-foreground leading-snug line-clamp-2 mb-2">
+   925→                          {share.video.title}
+   926→                        </h3>
+   927→                        <div className="flex items-center justify-between">
+   928→                          <div className="flex items-center gap-2">
+   929→                            <div className="w-5 h-5 rounded-full bg-gradient-to-br from-violet-200 to-purple-200 dark:from-violet-800 dark:to-purple-800 flex items-center justify-center">
+   930→                              <span className="text-[8px] font-bold text-violet-700 dark:text-violet-300">
+   931→                                {share.owner.name.charAt(0).toUpperCase()}
+   932→                              </span>
+   933→                            </div>
+   934→                            <span className="text-[11px] text-muted-foreground">
+   935→                              {share.owner.name}
+   936→                            </span>
+   937→                          </div>
+   938→                          <span className="text-[10px] text-muted-foreground">
+   939→                            {share.video._count.annotations} {t('common.note')}
+   940→                          </span>
+   941→                        </div>
+   942→                      </div>
+   943→                    </motion.div>
+   944→                  ))}
+   945→                </AnimatePresence>
+   946→              </div>
+   947→            </div>
+   948→          )}
+   949→
+   950→          {/* Playlists section */}
+   951→          <PlaylistManager videos={videos} openVideo={openVideo} />
+   952→
+   953→          {/* Annotation playlists section */}
+   954→          <AnnotationPlaylistManager />
+   955→
+   956→          {/* Activity Feed */}
+   957→          <div>
+   958→            <div className="flex items-center gap-2 mb-4">
+   959→              <Sparkles className="w-4 h-4 text-violet-500" />
+   960→              <h2 className="text-sm font-semibold text-foreground">{t('dashboard.activityFeed')}</h2>
+   961→            </div>
+   962→            <ActivityFeed />
+   963→          </div>
+   964→
+   965→          {/* Folders with videos */}
+   966→          {folders.length > 0 && (
+   967→            <div className="space-y-4">
+   968→              {folders.map((folder) => (
+   969→                <FolderSection
+   970→                  key={folder.id}
+   971→                  folder={folder}
+   972→                  videos={sortedFolderVideosMap.get(folder.id) || []}
+   973→                  openVideo={openVideo}
+   974→                  handleDelete={handleDelete}
+   975→                  onMoveToFolder={handleMoveToFolder}
+   976→                  allFolders={folders}
+   977→                  onUpdateFolder={updateFolder}
+   978→                  onDeleteFolder={removeFolder}
+   979→                  onCreateSubfolder={(parentId) => {
+   980→                    setNewFolderName('')
+   981→                    setNewFolderColor('violet')
+   982→                    setCreatingSubfolderParentId(parentId)
+   983→                    setCreatingFolder(true)
+   984→                  }}
+   985→                  bulkMode={bulkMode}
+   986→                  selectedVideoIds={selectedVideoIds}
+   987→                  onToggleVideoSelection={toggleVideoSelection}
+   988→                />
+   989→              ))}
+   990→            </div>
+   991→          )}
+   992→
+   993→          {/* Uncategorized videos */}
+   994→          <div>
+   995→            <div className="flex items-center gap-2 mb-4">
+   996→              <Sparkles className="w-4 h-4 text-violet-500" />
+   997→              <h2 className="text-sm font-semibold text-foreground">{t('dashboard.uncategorized')}</h2>
+   998→              <span className="text-xs text-muted-foreground">({uncategorizedVideos.length})</span>
+   999→              {bulkMode && uncategorizedVideos.length > 0 && (
+  1000→                <>
+  1001→                  <button
+  1002→                    onClick={() => selectedVideoIds.size === uncategorizedVideos.length ? deselectAllVideos() : selectAllVideos(uncategorizedVideos.map((v) => v.id))}
+  1003→                    className="ml-auto text-xs text-violet-600 dark:text-violet-400 hover:underline"
+  1004→                  >
+  1005→                    {selectedVideoIds.size === uncategorizedVideos.length ? t('bulk.deselectAll') : t('bulk.selectAll')}
+  1006→                  </button>
+  1007→                </>
+  1008→              )}
+  1009→            </div>
+  1010→
+  1011→            {loading ? (
+  1012→              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+  1013→                {[1, 2, 3].map((i) => (
+  1014→                  <div key={i} className="animate-pulse rounded-2xl border border-violet-100 dark:border-violet-800/20 overflow-hidden">
+  1015→                    <div className="aspect-video bg-muted" />
+  1016→                    <div className="p-4 space-y-2">
+  1017→                      <div className="h-4 bg-muted rounded-lg w-3/4" />
+  1018→                      <div className="h-3 bg-muted rounded-lg w-1/2" />
+  1019→                    </div>
+  1020→                  </div>
+  1021→                ))}
+  1022→              </div>
+  1023→            ) : uncategorizedVideos.length === 0 && folders.length > 0 ? null : uncategorizedVideos.length === 0 ? (
+  1024→              <motion.div
+  1025→                initial={{ opacity: 0, scale: 0.95 }}
+  1026→                animate={{ opacity: 1, scale: 1 }}
+  1027→                className="flex flex-col items-center justify-center py-16 text-center"
+  1028→              >
+  1029→                <div className="w-16 h-16 rounded-2xl bg-violet-100 dark:bg-violet-900/30 flex items-center justify-center mb-4">
+  1030→                  <PlayCircle className="w-8 h-8 text-violet-400" />
+  1031→                </div>
+  1032→                <h3 className="text-lg font-semibold text-foreground">{t('dashboard.noVideos')}</h3>
+  1033→                <p className="text-sm text-muted-foreground mt-1 max-w-xs">
+  1034→                  {t('dashboard.noVideosDesc')}
+  1035→                </p>
+  1036→                <button
+  1037→                  onClick={() => {
+  1038→                    setCurrentVideo(null)
+  1039→                    setView('annotate')
+  1040→                  }}
+  1041→                  className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-violet-600 text-white text-sm font-medium hover:bg-violet-700 transition-colors"
+  1042→                >
+  1043→                  <Plus className="w-4 h-4" /> {t('dashboard.addFirstVideo')}
+  1044→                </button>
+  1045→              </motion.div>
+  1046→            ) : (
+  1047→              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+  1048→                <AnimatePresence>
+  1049→                  {uncategorizedVideos.map((video, i) => (
+  1050→                    <div key={video.id} className="relative">
+  1051→                      {bulkMode && (
+  1052→                        <button
+  1053→                          onClick={(e) => { e.stopPropagation(); toggleVideoSelection(video.id) }}
+  1054→                          className="absolute top-2 left-2 z-10 w-6 h-6 rounded-md border-2 flex items-center justify-center transition-colors bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm"
+  1055→                          style={{ borderColor: selectedVideoIds.has(video.id) ? '#8b5cf6' : 'rgba(139,92,246,0.3)' }}
+  1056→                        >
+  1057→                          {selectedVideoIds.has(video.id) && <CheckSquare className="w-4 h-4 text-violet-600" />}
+  1058→                        </button>
+  1059→                      )}
+  1060→                      <VideoCard
+  1061→                        video={video}
+  1062→                        index={i}
+  1063→                        onClick={() => bulkMode ? toggleVideoSelection(video.id) : openVideo(video)}
+  1064→                        onDelete={() => handleDelete(video.id)}
+  1065→                        onMoveToFolder={handleMoveToFolder}
+  1066→                        folders={folders}
+  1067→                      />
+  1068→                    </div>
+  1069→                  ))}
+  1070→                </AnimatePresence>
+  1071→              </div>
+  1072→            )}
+  1073→          </div>
+  1074→        </div>
+  1075→      )}
+  1076→
+  1077→      {/* Bulk action bar */}
+  1078→      <AnimatePresence>
+  1079→        {bulkMode && (
+  1080→          <motion.div
+  1081→            initial={{ y: 80, opacity: 0 }}
+  1082→            animate={{ y: 0, opacity: 1 }}
+  1083→            exit={{ y: 80, opacity: 0 }}
+  1084→            className="fixed bottom-0 left-0 right-0 z-50 border-t border-violet-200 dark:border-violet-800/30 bg-white/95 dark:bg-slate-950/95 backdrop-blur-sm shadow-[0_-4px_20px_rgba(0,0,0,0.08)]"
+  1085→          >
+  1086→            <div className="max-w-5xl mx-auto flex items-center justify-between gap-4 px-4 py-3">
+  1087→              <div className="flex items-center gap-3">
+  1088→                <span className="text-sm font-medium text-foreground">
+  1089→                  {t('bulk.selected', { count: selectedVideoIds.size })}
+  1090→                </span>
+  1091→                {selectedVideoIds.size > 0 && (
+  1092→                  <button
+  1093→                    onClick={() => selectAllVideos(allVideoIds)}
+  1094→                    className="text-xs text-violet-600 dark:text-violet-400 hover:underline"
+  1095→                  >
+  1096→                    {selectedVideoIds.size === allVideoIds.length ? t('bulk.deselectAll') : t('bulk.selectAll')}
+  1097→                  </button>
+  1098→                )}
+  1099→              </div>
+  1100→              <div className="flex items-center gap-2">
+  1101→                {selectedVideoIds.size > 0 && (
+  1102→                  <>
+  1103→                    <select
+  1104→                      value={bulkFolderId || ''}
+  1105→                      onChange={(e) => setBulkFolderId(e.target.value || null)}
+  1106→                      className="px-3 py-2 rounded-xl border border-violet-200 dark:border-violet-700/50 text-sm bg-white dark:bg-slate-950/50 text-foreground focus:outline-none focus:ring-2 focus:ring-violet-500"
+  1107→                    >
+  1108→                      <option value="">{t('bulk.moveToFolder')}</option>
+  1109→                      {folders.map((f) => (
+  1110→                        <option key={f.id} value={f.id}>{f.name}</option>
+  1111→                      ))}
+  1112→                    </select>
+  1113→                    {bulkFolderId && (
+  1114→                      <button
+  1115→                        onClick={handleBulkMove}
+  1116→                        className="px-3 py-2 rounded-xl bg-violet-600 text-white text-sm font-medium hover:bg-violet-700 transition-colors"
+  1117→                      >
+  1118→                        {t('bulk.moveToFolder')}
+  1119→                      </button>
+  1120→                    )}
+  1121→                    <button
+  1122→                      onClick={handleBulkDelete}
+  1123→                      disabled={bulkDeleting}
+  1124→                      className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-red-600 text-white text-sm font-medium hover:bg-red-700 disabled:opacity-50 transition-colors"
+  1125→                    >
+  1126→                      {bulkDeleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+  1127→                      {t('bulk.deleteSelected')}
+  1128→                    </button>
+  1129→                  </>
+  1130→                )}
+  1131→                <button
+  1132→                  onClick={exitBulkMode}
+  1133→                  className="px-3 py-2 rounded-xl border border-violet-200 dark:border-violet-700/50 text-sm text-muted-foreground hover:text-foreground hover:bg-violet-50 dark:hover:bg-violet-950/30 transition-colors"
+  1134→                >
+  1135→                  {t('bulk.cancelSelection')}
+  1136→                </button>
+  1137→              </div>
+  1138→            </div>
+  1139→          </motion.div>
+  1140→        )}
+  1141→      </AnimatePresence>
+  1142→    </div>
+  1143→  )
+  1144→}

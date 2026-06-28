@@ -365,6 +365,26 @@ const pt: typeof import('./en').default = {
     system: 'Sistema',
     toggleTheme: 'Alternar tema',
   },
+  playlist: {
+    title: 'Listas de Reprodu\u00e7\u00e3o',
+    newPlaylist: 'Nova Lista',
+    namePlaceholder: 'Nome da lista',
+    descPlaceholder: 'Descri\u00e7\u00e3o (opcional)',
+    emptyDesc: 'Ainda sem listas. Crie uma para agrupar v\u00eddeos.',
+    noVideosYet: 'Ainda sem v\u00eddeos. Adicione abaixo.',
+    allVideosAdded: 'Todos os seus v\u00eddeos est\u00e3o nesta lista.',
+    addVideo: 'Adicionar v\u00eddeo',
+    importTitle: 'Importar Lista do YouTube',
+    importDesc: 'Cole o URL de uma lista do YouTube para importar todos os v\u00eddeos',
+    importShort: 'Importar',
+    importButton: 'Importar Lista',
+    importing: 'A importar...',
+    importError: 'Falha ao importar a lista',
+    importNote: 'Apenas listas p\u00fablicas do YouTube podem ser importadas. Os v\u00eddeos ser\u00e3o adicionados como entradas do YouTube. V\u00eddeos duplicados s\u00e3o ignorados automaticamente.',
+    playlistUrl: 'URL da lista',
+    playlistName: 'Nome da lista',
+    autoName: 'Gerado automaticamente a partir da lista',
+  },
 }
 
 export default pt

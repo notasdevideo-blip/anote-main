@@ -376,6 +376,26 @@ const en = {
     system: 'System',
     toggleTheme: 'Toggle theme',
   },
+  playlist: {
+    title: 'Playlists',
+    newPlaylist: 'New Playlist',
+    namePlaceholder: 'Playlist name',
+    descPlaceholder: 'Description (optional)',
+    emptyDesc: 'No playlists yet. Create one to group videos together.',
+    noVideosYet: 'No videos yet. Add some below.',
+    allVideosAdded: 'All your videos are in this playlist.',
+    addVideo: 'Add video',
+    importTitle: 'Import YouTube Playlist',
+    importDesc: 'Paste a YouTube playlist URL to import all videos',
+    importShort: 'Import',
+    importButton: 'Import Playlist',
+    importing: 'Importing...',
+    importError: 'Failed to import playlist',
+    importNote: 'Only public YouTube playlists can be imported. Videos will be added as YouTube entries. Duplicate videos are skipped automatically.',
+    playlistUrl: 'Playlist URL',
+    playlistName: 'Playlist name',
+    autoName: 'Auto-generated from playlist',
+  },
 }
 
 export type TranslationKeys = typeof en
