@@ -63,3 +63,24 @@ Work Log:
 Stage Summary:
 - 1 new API route, 1 new component, 14 new i18n keys per language
 - Build passes cleanly, /api/playlists/import route registered
+---
+Task ID: video-ai-summary-panel
+Agent: Main Agent
+Task: Add AI Video Summary panel (VideoAISummaryPanel) next to the video on the VideoDetail (AnnotateView) page using InvokeLLM
+
+Work Log:
+- Discovered that VideoAISummaryPanel.tsx and /api/videos/[id]/video-ai-summary/route.ts already existed as orphaned code
+- Identified 6 missing Zustand store fields: videoAiPanelSummary, setVideoAiPanelSummary, videoAiPanelLoading, setVideoAiPanelLoading, showVideoAiPanel, setShowVideoAiPanel
+- Added all 6 store fields to AppState interface and implementations in useAppStore.ts
+- Added videoAi.* i18n translation keys (12 keys) to both en.ts and pt.ts
+- Imported VideoAISummaryPanel in AnnotateView.tsx and placed it below the existing AISummaryPanel in the video player column
+- Added BrainCircuit icon import from lucide-react
+- Added amber-themed toolbar toggle button for the Video AI Summary panel
+- Destructured showVideoAiPanel and setShowVideoAiPanel from useAppStore in AnnotateView
+- Verified the Video model has no description field (only title), so the existing API prompt uses title + annotations which is the best available
+- Build compiles successfully with zero errors
+
+Stage Summary:
+- VideoAISummaryPanel is now fully wired up and appears below the video player when toggled via the amber "AI Video Summary" button
+- The panel uses z-ai-web-dev-sdk (InvokeLLM) with a comprehensive 5-point prompt that analyzes title, annotations by category, and chronological timeline
+- Both EN and PT translations are complete

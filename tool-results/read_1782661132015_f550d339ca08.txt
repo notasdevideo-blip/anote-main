@@ -1,0 +1,662 @@
+     1→'use client'
+     2→
+     3→import { useState, useEffect, useCallback } from 'react'
+     4→import { motion, AnimatePresence } from 'framer-motion'
+     5→import {
+     6→  ArrowLeft,
+     7→  Users,
+     8→  Video,
+     9→  Plus,
+    10→  UserPlus,
+    11→  Mail,
+    12→  Trash2,
+    13→  Crown,
+    14→  Shield,
+    15→  UserCircle,
+    16→  MessageSquare,
+    17→  PlayCircle,
+    18→  X,
+    19→  Send,
+    20→  ExternalLink,
+    21→  Settings,
+    22→} from 'lucide-react'
+    23→import { useAppStore, type Workspace, type WorkspaceMember, type VideoWithCounts } from '@/store/useAppStore'
+    24→import { apiFetch, timeAgo, extractYouTubeId } from '@/lib/api'
+    25→import { cn } from '@/lib/utils'
+    26→import { useT } from '@/i18n'
+    27→
+    28→export function WorkspaceDetailView() {
+    29→  const {
+    30→    currentWorkspace,
+    31→    setCurrentWorkspace,
+    32→    workspaceVideos,
+    33→    setWorkspaceVideos,
+    34→    userId,
+    35→    setView,
+    36→    setCurrentVideo,
+    37→    setCurrentAnnotations,
+    38→  } = useAppStore()
+    39→
+    40→  const { t } = useT()
+    41→
+    42→  const [members, setMembers] = useState<WorkspaceMember[]>([])
+    43→  const [membersLoading, setMembersLoading] = useState(true)
+    44→  const [videosLoading, setVideosLoading] = useState(true)
+    45→  const [tab, setTab] = useState<'videos' | 'members'>('videos')
+    46→
+    47→  // Invite state
+    48→  const [inviteEmail, setInviteEmail] = useState('')
+    49→  const [inviteRole, setInviteRole] = useState<'admin' | 'member'>('member')
+    50→  const [inviting, setInviting] = useState(false)
+    51→  const [inviteError, setInviteError] = useState('')
+    52→
+    53→  // Add video state
+    54→  const [addVideoUrl, setAddVideoUrl] = useState('')
+    55→  const [addingVideo, setAddingVideo] = useState(false)
+    56→  const [showAddVideo, setShowAddVideo] = useState(false)
+    57→
+    58→  // Workspace detail
+    59→  const [wsDetail, setWsDetail] = useState<Workspace | null>(null)
+    60→
+    61→  const wsId = currentWorkspace?.id
+    62→
+    63→  const fetchWorkspace = useCallback(async () => {
+    64→    if (!wsId) return
+    65→    try {
+    66→      const data = await apiFetch(`/api/workspaces/${wsId}`)
+    67→      setWsDetail(data)
+    68→      if (currentWorkspace) {
+    69→        setCurrentWorkspace({ ...currentWorkspace, ...data })
+    70→      }
+    71→    } catch (err) {
+    72→      console.error(err)
+    73→    }
+    74→  }, [wsId, currentWorkspace, setCurrentWorkspace])
+    75→
+    76→  const fetchMembers = useCallback(async () => {
+    77→    if (!wsId) return
+    78→    try {
+    79→      setMembersLoading(true)
+    80→      const data = await apiFetch(`/api/workspaces/${wsId}/members`)
+    81→      setMembers(data)
+    82→    } catch (err) {
+    83→      console.error(err)
+    84→    } finally {
+    85→      setMembersLoading(false)
+    86→    }
+    87→  }, [wsId])
+    88→
+    89→  const fetchVideos = useCallback(async () => {
+    90→    if (!wsId) return
+    91→    try {
+    92→      setVideosLoading(true)
+    93→      const data = await apiFetch(`/api/workspaces/${wsId}/videos`)
+    94→      setWorkspaceVideos(data)
+    95→    } catch (err) {
+    96→      console.error(err)
+    97→    } finally {
+    98→      setVideosLoading(false)
+    99→    }
+   100→  }, [wsId, setWorkspaceVideos])
+   101→
+   102→  useEffect(() => {
+   103→    fetchWorkspace()
+   104→    fetchMembers()
+   105→    fetchVideos()
+   106→  }, [fetchWorkspace, fetchMembers, fetchVideos])
+   107→
+   108→  const isOwner = currentWorkspace?.ownerId === userId
+   109→  const myMember = members.find((m) => m.userId === userId)
+   110→  const isAdmin = isOwner || myMember?.role === 'admin'
+   111→
+   112→  const handleInvite = async () => {
+   113→    if (!wsId || !inviteEmail.trim() || inviting) return
+   114→    try {
+   115→      setInviting(true)
+   116→      setInviteError('')
+   117→      await apiFetch(`/api/workspaces/${wsId}/members`, {
+   118→        method: 'POST',
+   119→        body: JSON.stringify({ email: inviteEmail.trim(), role: inviteRole }),
+   120→      })
+   121→      setInviteEmail('')
+   122→      fetchMembers()
+   123→      fetchWorkspace()
+   124→    } catch (err: unknown) {
+   125→      const msg = err instanceof Error ? err.message : 'Failed to invite'
+   126→      setInviteError(msg)
+   127→    } finally {
+   128→      setInviting(false)
+   129→    }
+   130→  }
+   131→
+   132→  const handleRemoveMember = async (memberId: string) => {
+   133→    if (!wsId) return
+   134→    try {
+   135→      await apiFetch(`/api/workspaces/${wsId}/members/${memberId}`, { method: 'DELETE' })
+   136→      fetchMembers()
+   137→      fetchWorkspace()
+   138→    } catch (err) {
+   139→      console.error(err)
+   140→    }
+   141→  }
+   142→
+   143→  const handleChangeRole = async (memberId: string, role: 'admin' | 'member') => {
+   144→    if (!wsId) return
+   145→    try {
+   146→      await apiFetch(`/api/workspaces/${wsId}/members/${memberId}`, {
+   147→        method: 'PATCH',
+   148→        body: JSON.stringify({ role }),
+   149→      })
+   150→      fetchMembers()
+   151→    } catch (err) {
+   152→      console.error(err)
+   153→    }
+   154→  }
+   155→
+   156→  const handleAddVideo = async () => {
+   157→    if (!wsId || !addVideoUrl.trim() || addingVideo) return
+   158→    const ytId = extractYouTubeId(addVideoUrl.trim())
+   159→    if (!ytId) return
+   160→
+   161→    try {
+   162→      setAddingVideo(true)
+   163→      // Create or find the video first
+   164→      let video: VideoWithCounts
+   165→      try {
+   166→        video = await apiFetch('/api/videos', {
+   167→          method: 'POST',
+   168→          body: JSON.stringify({ youtubeUrl: addVideoUrl.trim() }),
+   169→        })
+   170→      } catch {
+   171→        // Video might already exist — try to find it
+   172→        throw new Error('Failed to add video')
+   173→      }
+   174→
+   175→      // Add to workspace
+   176→      await apiFetch(`/api/workspaces/${wsId}/videos`, {
+   177→        method: 'POST',
+   178→        body: JSON.stringify({ videoId: video.id }),
+   179→      })
+   180→
+   181→      setAddVideoUrl('')
+   182→      setShowAddVideo(false)
+   183→      fetchVideos()
+   184→      fetchWorkspace()
+   185→    } catch (err) {
+   186→      console.error(err)
+   187→    } finally {
+   188→      setAddingVideo(false)
+   189→    }
+   190→  }
+   191→
+   192→  const handleRemoveVideo = async (videoId: string) => {
+   193→    if (!wsId) return
+   194→    try {
+   195→      await apiFetch(`/api/workspaces/${wsId}/videos`, {
+   196→        method: 'DELETE',
+   197→        body: JSON.stringify({ videoId }),
+   198→      })
+   199→      fetchVideos()
+   200→      fetchWorkspace()
+   201→    } catch (err) {
+   202→      console.error(err)
+   203→    }
+   204→  }
+   205→
+   206→  const openWorkspaceVideo = async (video: VideoWithCounts) => {
+   207→    try {
+   208→      const data = await apiFetch(`/api/videos/${video.id}`)
+   209→      const annotations = await apiFetch(`/api/videos/${video.id}/annotations`)
+   210→      setCurrentVideo({ ...data, _count: video._count })
+   211→      setCurrentAnnotations(annotations)
+   212→      setView('annotate')
+   213→    } catch (err) {
+   214→      console.error(err)
+   215→    }
+   216→  }
+   217→
+   218→  const handleBack = () => {
+   219→    setCurrentWorkspace(null)
+   220→    setView('workspace')
+   221→  }
+   222→
+   223→  if (!currentWorkspace) {
+   224→    return null
+   225→  }
+   226→
+   227→  const displayWs = wsDetail || currentWorkspace
+   228→
+   229→  return (
+   230→    <div className="space-y-6">
+   231→      {/* Back + Header */}
+   232→      <div className="flex items-start gap-4">
+   233→        <button
+   234→          onClick={handleBack}
+   235→          className="mt-1 p-2 rounded-xl border border-violet-100 dark:border-violet-800/30 text-muted-foreground hover:text-foreground hover:bg-violet-50 dark:hover:bg-violet-900/20 transition-colors"
+   236→        >
+   237→          <ArrowLeft className="w-4 h-4" />
+   238→        </button>
+   239→        <div className="flex-1 min-w-0">
+   240→          <div className="flex items-center gap-2">
+   241→            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-violet-500 to-indigo-500 flex items-center justify-center flex-shrink-0">
+   242→              <Users className="w-4 h-4 text-white" />
+   243→            </div>
+   244→            <div>
+   245→              <h1 className="text-xl md:text-2xl font-bold text-foreground truncate">
+   246→                {displayWs.name}
+   247→              </h1>
+   248→              {displayWs.description && (
+   249→                <p className="text-sm text-muted-foreground mt-0.5 line-clamp-1">
+   250→                  {displayWs.description}
+   251→                </p>
+   252→              )}
+   253→            </div>
+   254→          </div>
+   255→          <div className="flex items-center gap-4 mt-2 text-xs text-muted-foreground">
+   256→            <span className="inline-flex items-center gap-1">
+   257→              <Users className="w-3 h-3" />
+   258→              {displayWs._count?.members ?? members.length} {((displayWs._count?.members ?? members.length) !== 1) ? t('common.members') : t('common.member')}
+   259→            </span>
+   260→            <span className="inline-flex items-center gap-1">
+   261→              <Video className="w-3 h-3" />
+   262→              {displayWs._count?.videos ?? workspaceVideos.length} {((displayWs._count?.videos ?? workspaceVideos.length) !== 1) ? t('common.videos') : t('common.video')}
+   263→            </span>
+   264→            <span>Created {timeAgo(displayWs.createdAt)}</span>
+   265→          </div>
+   266→        </div>
+   267→      </div>
+   268→
+   269→      {/* Tabs */}
+   270→      <div className="flex gap-1 p-1 rounded-xl bg-muted/50 w-fit">
+   271→        <button
+   272→          onClick={() => setTab('videos')}
+   273→          className={cn(
+   274→            'px-4 py-2 rounded-lg text-sm font-medium transition-all',
+   275→            tab === 'videos'
+   276→              ? 'bg-white dark:bg-slate-900 text-foreground shadow-sm'
+   277→              : 'text-muted-foreground hover:text-foreground'
+   278→          )}
+   279→        >
+   280→          <span className="inline-flex items-center gap-1.5">
+   281→            <Video className="w-3.5 h-3.5" />
+   282→            {t('workspace.videosTab')}
+   283→          </span>
+   284→        </button>
+   285→        <button
+   286→          onClick={() => setTab('members')}
+   287→          className={cn(
+   288→            'px-4 py-2 rounded-lg text-sm font-medium transition-all',
+   289→            tab === 'members'
+   290→              ? 'bg-white dark:bg-slate-900 text-foreground shadow-sm'
+   291→              : 'text-muted-foreground hover:text-foreground'
+   292→          )}
+   293→        >
+   294→          <span className="inline-flex items-center gap-1.5">
+   295→            <Users className="w-3.5 h-3.5" />
+   296→            {t('workspace.membersTab')}
+   297→          </span>
+   298→        </button>
+   299→      </div>
+   300→
+   301→      {/* Videos tab */}
+   302→      {tab === 'videos' && (
+   303→        <div className="space-y-4">
+   304→          {/* Add video button / form */}
+   305→          {isAdmin && (
+   306→            <div>
+   307→              {!showAddVideo ? (
+   308→                <button
+   309→                  onClick={() => setShowAddVideo(true)}
+   310→                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-violet-600 text-white text-sm font-medium hover:bg-violet-700 transition-colors"
+   311→                >
+   312→                  <Plus className="w-4 h-4" />
+   313→                  {t('workspace.addVideo')}
+   314→                </button>
+   315→              ) : (
+   316→                <motion.div
+   317→                  initial={{ opacity: 0, y: -8 }}
+   318→                  animate={{ opacity: 1, y: 0 }}
+   319→                  className="rounded-xl border border-violet-200 dark:border-violet-700/40 bg-white/80 dark:bg-slate-950/40 p-4"
+   320→                >
+   321→                  <div className="flex items-center justify-between mb-3">
+   322→                    <h3 className="text-sm font-medium text-foreground">{t('workspace.addVideoTitle')}</h3>
+   323→                    <button onClick={() => setShowAddVideo(false)} className="p-1 rounded hover:bg-muted transition-colors">
+   324→                      <X className="w-3.5 h-3.5 text-muted-foreground" />
+   325→                    </button>
+   326→                  </div>
+   327→                  <div className="flex gap-2">
+   328→                    <input
+   329→                      type="url"
+   330→                      value={addVideoUrl}
+   331→                      onChange={(e) => setAddVideoUrl(e.target.value)}
+   332→                      onKeyDown={(e) => e.key === 'Enter' && handleAddVideo()}
+   333→                      placeholder={t('workspace.pasteUrl')}
+   334→                      autoFocus
+   335→                      className="flex-1 px-4 py-2.5 rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white dark:bg-slate-950/50 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
+   336→                    />
+   337→                    <button
+   338→                      onClick={handleAddVideo}
+   339→                      disabled={addingVideo || !addVideoUrl.trim()}
+   340→                      className="px-4 py-2.5 rounded-xl bg-violet-600 text-white text-sm font-medium hover:bg-violet-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+   341→                    >
+   342→                      {addingVideo ? (
+   343→                        <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+   344→                      ) : (
+   345→                        <Send className="w-4 h-4" />
+   346→                      )}
+   347→                    </button>
+   348→                  </div>
+   349→                  <p className="text-xs text-muted-foreground mt-1.5">
+   350→                    {t('workspace.addVideoHelp')}
+   351→                  </p>
+   352→                </motion.div>
+   353→              )}
+   354→            </div>
+   355→          )}
+   356→
+   357→          {/* Video list */}
+   358→          {videosLoading ? (
+   359→            <div className="space-y-3">
+   360→              {[1, 2, 3].map((i) => (
+   361→                <div key={i} className="animate-pulse rounded-xl border border-violet-100 dark:border-violet-800/20 p-4 flex gap-3">
+   362→                  <div className="w-24 h-14 bg-muted rounded-lg flex-shrink-0" />
+   363→                  <div className="flex-1 space-y-2 py-1">
+   364→                    <div className="h-4 bg-muted rounded-lg w-3/4" />
+   365→                    <div className="h-3 bg-muted rounded-lg w-1/3" />
+   366→                  </div>
+   367→                </div>
+   368→              ))}
+   369→            </div>
+   370→          ) : workspaceVideos.length === 0 ? (
+   371→            <motion.div
+   372→              initial={{ opacity: 0 }}
+   373→              animate={{ opacity: 1 }}
+   374→              className="text-center py-12"
+   375→            >
+   376→              <Video className="w-8 h-8 text-violet-300 mx-auto mb-3" />
+   377→              <p className="text-sm text-muted-foreground">{t('workspace.noVideosWorkspace')}</p>
+   378→              {isAdmin && (
+   379→                <p className="text-xs text-muted-foreground mt-1">
+   380→                  {t('workspace.noVideosWorkspaceDesc')}
+   381→                </p>
+   382→              )}
+   383→            </motion.div>
+   384→          ) : (
+   385→            <div className="space-y-3">
+   386→              <AnimatePresence>
+   387→                {workspaceVideos.map((video, i) => (
+   388→                  <motion.div
+   389→                    key={video.id}
+   390→                    initial={{ opacity: 0, y: 8 }}
+   391→                    animate={{ opacity: 1, y: 0 }}
+   392→                    exit={{ opacity: 0, y: -8 }}
+   393→                    transition={{ delay: i * 0.04 }}
+   394→                    className="group flex items-center gap-4 p-3 rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white/80 dark:bg-slate-950/40 backdrop-blur-sm hover:border-violet-300 dark:hover:border-violet-600/50 hover:shadow-lg hover:shadow-violet-500/5 transition-all duration-200 cursor-pointer"
+   395→                    onClick={() => openWorkspaceVideo(video)}
+   396→                  >
+   397→                    {/* Thumbnail */}
+   398→                    <div className="w-24 h-14 rounded-lg overflow-hidden bg-muted flex-shrink-0 relative">
+   399→                      {video.thumbnailUrl ? (
+   400→                        <img src={video.thumbnailUrl} alt="" className="w-full h-full object-cover" />
+   401→                      ) : (
+   402→                        <div className="w-full h-full flex items-center justify-center">
+   403→                          <PlayCircle className="w-6 h-6 text-violet-300" />
+   404→                        </div>
+   405→                      )}
+   406→                      <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+   407→                        <PlayCircle className="w-5 h-5 text-white" />
+   408→                      </div>
+   409→                    </div>
+   410→
+   411→                    {/* Info */}
+   412→                    <div className="flex-1 min-w-0">
+   413→                      <h4 className="text-sm font-medium text-foreground truncate">{video.title}</h4>
+   414→                      <div className="flex items-center gap-3 mt-1">
+   415→                        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+   416→                          <MessageSquare className="w-3 h-3" />
+   417→                          {video._count?.annotations ?? 0} {((video._count?.annotations ?? 0) !== 1) ? t('common.annotations') : t('common.annotation')}
+   418→                        </span>
+   419→                        <span className="text-xs text-muted-foreground">{timeAgo(video.updatedAt)}</span>
+   420→                      </div>
+   421→                    </div>
+   422→
+   423→                    {/* Actions */}
+   424→                    <div className="flex items-center gap-1.5 flex-shrink-0">
+   425→                      <button
+   426→                        onClick={(e) => { e.stopPropagation(); openWorkspaceVideo(video) }}
+   427→                        className="p-2 rounded-lg text-muted-foreground hover:text-violet-600 hover:bg-violet-50 dark:hover:bg-violet-900/30 transition-colors"
+   428→                        title={t('workspace.titleOpenAnnotations')}
+   429→                      >
+   430→                        <ExternalLink className="w-3.5 h-3.5" />
+   431→                      </button>
+   432→                      {isAdmin && (
+   433→                        <button
+   434→                          onClick={(e) => { e.stopPropagation(); handleRemoveVideo(video.id) }}
+   435→                          className="p-2 rounded-lg text-muted-foreground hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30 transition-colors opacity-0 group-hover:opacity-100"
+   436→                          title={t('workspace.titleRemoveFromWorkspace')}
+   437→                        >
+   438→                          <Trash2 className="w-3.5 h-3.5" />
+   439→                        </button>
+   440→                      )}
+   441→                    </div>
+   442→                  </motion.div>
+   443→                ))}
+   444→              </AnimatePresence>
+   445→            </div>
+   446→          )}
+   447→        </div>
+   448→      )}
+   449→
+   450→      {/* Members tab */}
+   451→      {tab === 'members' && (
+   452→        <div className="space-y-5">
+   453→          {/* Invite form */}
+   454→          {isAdmin && (
+   455→            <div className="rounded-xl border border-violet-200 dark:border-violet-700/40 bg-gradient-to-r from-violet-50/50 to-indigo-50/50 dark:from-violet-950/10 dark:to-indigo-950/10 p-4">
+   456→              <div className="flex items-center gap-2 mb-3">
+   457→                <UserPlus className="w-4 h-4 text-violet-500" />
+   458→                <h3 className="text-sm font-medium text-foreground">{t('workspace.inviteMember')}</h3>
+   459→              </div>
+   460→              <div className="flex flex-col sm:flex-row gap-2">
+   461→                <div className="flex-1 relative">
+   462→                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
+   463→                  <input
+   464→                    type="email"
+   465→                    value={inviteEmail}
+   466→                    onChange={(e) => setInviteEmail(e.target.value)}
+   467→                    onKeyDown={(e) => e.key === 'Enter' && handleInvite()}
+   468→                    placeholder={t('workspace.emailPlaceholder')}
+   469→                    className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white dark:bg-slate-950/50 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
+   470→                  />
+   471→                </div>
+   472→                <select
+   473→                  value={inviteRole}
+   474→                  onChange={(e) => setInviteRole(e.target.value as 'admin' | 'member')}
+   475→                  className="px-3 py-2.5 rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white dark:bg-slate-950/50 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500"
+   476→                >
+   477→                  <option value="member">{t('workspace.memberRole')}</option>
+   478→                  <option value="admin">{t('workspace.adminRole')}</option>
+   479→                </select>
+   480→                <button
+   481→                  onClick={handleInvite}
+   482→                  disabled={inviting || !inviteEmail.trim()}
+   483→                  className="px-5 py-2.5 rounded-xl bg-violet-600 text-white text-sm font-medium hover:bg-violet-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+   484→                >
+   485→                  {inviting ? (
+   486→                    <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+   487→                  ) : (
+   488→                    t('workspace.invite')
+   489→                  )}
+   490→                </button>
+   491→              </div>
+   492→              {inviteError && (
+   493→                <p className="text-xs text-red-500 mt-1.5">{inviteError}</p>
+   494→              )}
+   495→              <p className="text-xs text-muted-foreground mt-1.5">
+   496→                {t('workspace.inviteHelp')}
+   497→              </p>
+   498→            </div>
+   499→          )}
+   500→
+   501→          {/* Members list */}
+   502→          {membersLoading ? (
+   503→            <div className="space-y-3">
+   504→              {[1, 2, 3].map((i) => (
+   505→                <div key={i} className="animate-pulse flex items-center gap-3 p-3 rounded-xl border border-violet-100 dark:border-violet-800/20">
+   506→                  <div className="w-8 h-8 rounded-full bg-muted flex-shrink-0" />
+   507→                  <div className="flex-1 space-y-1.5">
+   508→                    <div className="h-3.5 bg-muted rounded-lg w-28" />
+   509→                    <div className="h-3 bg-muted rounded-lg w-40" />
+   510→                  </div>
+   511→                </div>
+   512→              ))}
+   513→            </div>
+   514→          ) : (
+   515→            <div className="space-y-2">
+   516→              <AnimatePresence>
+   517→                {members.map((member, i) => {
+   518→                  const isOwnerMember = member.userId === currentWorkspace.ownerId
+   519→                  const isSelf = member.userId === userId
+   520→                  const canManage = isOwner && !isOwnerMember
+   521→
+   522→                  return (
+   523→                    <motion.div
+   524→                      key={member.id}
+   525→                      initial={{ opacity: 0, x: -8 }}
+   526→                      animate={{ opacity: 1, x: 0 }}
+   527→                      exit={{ opacity: 0, x: -8 }}
+   528→                      transition={{ delay: i * 0.04 }}
+   529→                      className="group flex items-center gap-3 p-3 rounded-xl border border-violet-100 dark:border-violet-800/30 bg-white/80 dark:bg-slate-950/40 backdrop-blur-sm hover:border-violet-200 dark:hover:border-violet-700/30 transition-all"
+   530→                    >
+   531→                      {/* Avatar */}
+   532→                      <div className="w-8 h-8 rounded-full bg-gradient-to-br from-violet-200 to-purple-200 dark:from-violet-800 dark:to-purple-800 flex items-center justify-center flex-shrink-0">
+   533→                        <span className="text-xs font-bold text-violet-700 dark:text-violet-300">
+   534→                          {(member.user?.name || '?').charAt(0).toUpperCase()}
+   535→                        </span>
+   536→                      </div>
+   537→
+   538→                      {/* Name + email */}
+   539→                      <div className="flex-1 min-w-0">
+   540→                        <div className="flex items-center gap-2">
+   541→                          <p className="text-sm font-medium text-foreground truncate">
+   542→                            {member.user?.name || t('common.unknown')}
+   543→                          </p>
+   544→                          {isSelf && (
+   545→                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-violet-100 dark:bg-violet-900/30 text-violet-700 dark:text-violet-300 font-medium">
+   546→                              {t('common.you')}
+   547→                            </span>
+   548→                          )}
+   549→                        </div>
+   550→                        <p className="text-xs text-muted-foreground truncate">
+   551→                          {member.user?.email}
+   552→                        </p>
+   553→                      </div>
+   554→
+   555→                      {/* Role badge */}
+   556→                      <div className={cn(
+   557→                        'inline-flex items-center gap-1 rounded-lg text-[10px] font-medium px-2 py-1 border flex-shrink-0',
+   558→                        isOwnerMember
+   559→                          ? 'bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-700/30'
+   560→                          : member.role === 'admin'
+   561→                            ? 'bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-700/30'
+   562→                            : 'bg-slate-50 dark:bg-slate-800/20 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700/30'
+   563→                      )}>
+   564→                        {isOwnerMember ? (
+   565→                          <><Crown className="w-2.5 h-2.5" /> {t('workspace.owner')}</>
+   566→                        ) : member.role === 'admin' ? (
+   567→                          <><Shield className="w-2.5 h-2.5" /> {t('workspace.adminRole')}</>
+   568→                        ) : (
+   569→                          <><UserCircle className="w-2.5 h-2.5" /> {t('workspace.memberRole')}</>
+   570→                        )}
+   571→                      </div>
+   572→
+   573→                      {/* Actions */}
+   574→                      {canManage && (
+   575→                        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0">
+   576→                          {member.role === 'admin' ? (
+   577→                            <button
+   578→                              onClick={() => handleChangeRole(member.id, 'member')}
+   579→                              className="text-[10px] px-2 py-1 rounded-lg text-muted-foreground hover:bg-muted transition-colors"
+   580→                            >
+   581→                              {t('workspace.demote')}
+   582→                            </button>
+   583→                          ) : (
+   584→                            <button
+   585→                              onClick={() => handleChangeRole(member.id, 'admin')}
+   586→                              className="text-[10px] px-2 py-1 rounded-lg text-muted-foreground hover:bg-muted transition-colors"
+   587→                            >
+   588→                              {t('workspace.promote')}
+   589→                            </button>
+   590→                          )}
+   591→                          <button
+   592→                            onClick={() => handleRemoveMember(member.id)}
+   593→                            className="p-1.5 rounded-lg text-muted-foreground hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30 transition-colors"
+   594→                          >
+   595→                            <Trash2 className="w-3 h-3" />
+   596→                          </button>
+   597→                        </div>
+   598→                      )}
+   599→
+   600→                      {/* Leave button for self (non-owner) */}
+   601→                      {!isOwnerMember && isSelf && (
+   602→                        <button
+   603→                          onClick={() => handleRemoveMember(member.id)}
+   604→                          className="text-[10px] px-2 py-1 rounded-lg text-muted-foreground hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30 transition-colors flex-shrink-0"
+   605→                        >
+   606→                          {t('workspace.leave')}
+   607→                        </button>
+   608→                      )}
+   609→
+   610→                      {/* Joined time */}
+   611→                      <span className="text-[10px] text-muted-foreground/60 flex-shrink-0 hidden sm:block">
+   612→                        {timeAgo(member.createdAt)}
+   613→                      </span>
+   614→                    </motion.div>
+   615→                  )
+   616→                })}
+   617→              </AnimatePresence>
+   618→            </div>
+   619→          )}
+   620→
+   621→          {/* Role descriptions */}
+   622→          <div className="rounded-xl border border-violet-100 dark:border-violet-800/20 bg-white/60 dark:bg-slate-950/40 p-4">
+   623→            <div className="flex items-center gap-2 mb-3">
+   624→              <Settings className="w-3.5 h-3.5 text-violet-500" />
+   625→              <h3 className="text-xs font-semibold text-foreground">{t('workspace.rolesAndPermissions')}</h3>
+   626→            </div>
+   627→            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+   628→              {[
+   629→                {
+   630→                  icon: <Crown className="w-3.5 h-3.5 text-amber-500" />,
+   631→                  role: t('workspace.owner'),
+   632→                  desc: t('workspace.ownerDesc'),
+   633→                  bg: 'bg-amber-50 dark:bg-amber-900/10',
+   634→                },
+   635→                {
+   636→                  icon: <Shield className="w-3.5 h-3.5 text-blue-500" />,
+   637→                  role: t('workspace.adminRole'),
+   638→                  desc: t('workspace.adminDesc'),
+   639→                  bg: 'bg-blue-50 dark:bg-blue-900/10',
+   640→                },
+   641→                {
+   642→                  icon: <UserCircle className="w-3.5 h-3.5 text-slate-500" />,
+   643→                  role: t('workspace.memberRole'),
+   644→                  desc: t('workspace.memberDesc'),
+   645→                  bg: 'bg-slate-50 dark:bg-slate-800/10',
+   646→                },
+   647→              ].map((item) => (
+   648→                <div key={item.role} className={cn('rounded-lg p-3', item.bg)}>
+   649→                  <div className="flex items-center gap-1.5 mb-1">
+   650→                    {item.icon}
+   651→                    <span className="text-xs font-semibold text-foreground">{item.role}</span>
+   652→                  </div>
+   653→                  <p className="text-[10px] text-muted-foreground leading-relaxed">{item.desc}</p>
+   654→                </div>
+   655→              ))}
+   656→            </div>
+   657→          </div>
+   658→        </div>
+   659→      )}
+   660→    </div>
+   661→  )
+   662→}

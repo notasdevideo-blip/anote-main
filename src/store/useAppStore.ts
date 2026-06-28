@@ -329,6 +329,22 @@ interface AppState {
   videoSummaryLoading: string | null
   setVideoSummaryLoading: (videoId: string | null) => void
 
+  // AI Summary Panel (next to video, built-in InvokeLLM)
+  aiPanelSummary: Record<string, string>
+  setAiPanelSummary: (videoId: string, summary: string) => void
+  aiPanelLoading: string | null
+  setAiPanelLoading: (videoId: string | null) => void
+  showAiPanel: boolean
+  setShowAiPanel: (show: boolean) => void
+
+  // Video AI Summary Panel (enhanced, built-in InvokeLLM)
+  videoAiPanelSummary: Record<string, string>
+  setVideoAiPanelSummary: (videoId: string, summary: string) => void
+  videoAiPanelLoading: string | null
+  setVideoAiPanelLoading: (videoId: string | null) => void
+  showVideoAiPanel: boolean
+  setShowVideoAiPanel: (show: boolean) => void
+
   // AI settings (Ollama / OpenAI-compatible)
   aiSettings: {
     provider: 'ollama' | 'openai-compatible' | 'builtin'
@@ -557,6 +573,22 @@ export const useAppStore = create<AppState>((set) => ({
     set((state) => ({ videoSummary: { ...state.videoSummary, [videoId]: summary } })),
   videoSummaryLoading: null,
   setVideoSummaryLoading: (videoSummaryLoading) => set({ videoSummaryLoading }),
+
+  aiPanelSummary: {},
+  setAiPanelSummary: (videoId, summary) =>
+    set((state) => ({ aiPanelSummary: { ...state.aiPanelSummary, [videoId]: summary } })),
+  aiPanelLoading: null,
+  setAiPanelLoading: (aiPanelLoading) => set({ aiPanelLoading }),
+  showAiPanel: false,
+  setShowAiPanel: (showAiPanel) => set({ showAiPanel }),
+
+  videoAiPanelSummary: {},
+  setVideoAiPanelSummary: (videoId, summary) =>
+    set((state) => ({ videoAiPanelSummary: { ...state.videoAiPanelSummary, [videoId]: summary } })),
+  videoAiPanelLoading: null,
+  setVideoAiPanelLoading: (videoAiPanelLoading) => set({ videoAiPanelLoading }),
+  showVideoAiPanel: false,
+  setShowVideoAiPanel: (showVideoAiPanel) => set({ showVideoAiPanel }),
 
   aiSettings: (() => {
     if (typeof window === 'undefined') return { provider: 'ollama' as const, ollamaUrl: 'http://localhost:11434', model: 'llama3.1', systemPrompt: '', customEndpoint: '', apiKey: '' }

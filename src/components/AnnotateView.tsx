@@ -28,6 +28,7 @@ import {
   Search,
   Play,
   Video,
+  BrainCircuit,
 } from 'lucide-react'
 import { useAppStore, type VideoWithCounts, type Annotation } from '@/store/useAppStore'
 import { apiFetch, extractYouTubeId, isDirectVideoUrl, formatTimestamp } from '@/lib/api'
@@ -51,6 +52,8 @@ import { AnnotationUserFilter, type AnnotationUser } from '@/components/Annotati
 import { ReactionBar } from '@/components/ReactionBar'
 import { ANNOTATION_CATEGORIES } from '@/lib/categories'
 import { useT } from '@/i18n'
+import { AISummaryPanel } from '@/components/AISummaryPanel'
+import { VideoAISummaryPanel } from '@/components/VideoAISummaryPanel'
 
 export function AnnotateView() {
   const { t } = useT()
@@ -89,6 +92,10 @@ export function AnnotateView() {
     setVideoSummary,
     videoSummaryLoading,
     setVideoSummaryLoading,
+    showAiPanel,
+    setShowAiPanel,
+    showVideoAiPanel,
+    setShowVideoAiPanel,
   } = useAppStore()
 
   const isNativeVideo = Boolean(currentVideo?.filePath)
@@ -904,6 +911,40 @@ export function AnnotateView() {
           </button>
           )}
 
+          {/* AI Summary Panel toggle (built-in InvokeLLM) */}
+          {!documentMode && (
+          <button
+            onClick={() => setShowAiPanel(!showAiPanel)}
+            className={cn(
+              'inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border transition-colors min-h-[44px]',
+              showAiPanel
+                ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-500/20'
+                : 'border-emerald-100 dark:border-emerald-800/30 text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-900/20 hover:bg-emerald-100 dark:hover:bg-emerald-900/40'
+            )}
+            title={t('ai.panelTitle')}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">{t('ai.panelTitle')}</span>
+          </button>
+          )}
+
+          {/* Video AI Summary Panel toggle (enhanced InvokeLLM) */}
+          {!documentMode && (
+          <button
+            onClick={() => setShowVideoAiPanel(!showVideoAiPanel)}
+            className={cn(
+              'inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border transition-colors min-h-[44px]',
+              showVideoAiPanel
+                ? 'bg-amber-600 text-white border-amber-600 shadow-sm shadow-amber-500/20'
+                : 'border-amber-100 dark:border-amber-800/30 text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 hover:bg-amber-100 dark:hover:bg-amber-900/40'
+            )}
+            title={t('videoAi.panelTitle')}
+          >
+            <BrainCircuit className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">{t('videoAi.panelTitle')}</span>
+          </button>
+          )}
+
           {/* Video Summary button (transcript-based, YouTube only) */}
           {!documentMode && currentVideo?.youtubeId && (
           <button
@@ -1219,6 +1260,12 @@ export function AnnotateView() {
               </p>
             </div>
           )}
+
+          {/* AI Summary Panel (InvokeLLM — built-in) */}
+          <AISummaryPanel videoId={currentVideo.id} />
+
+          {/* Video AI Summary Panel (enhanced, built-in InvokeLLM) */}
+          <VideoAISummaryPanel videoId={currentVideo.id} />
 
         </div>
 
