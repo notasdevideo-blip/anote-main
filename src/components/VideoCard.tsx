@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { motion } from 'framer-motion'
-import { Trash2, Folder2 } from 'lucide-react'
+import { Trash2, Folder } from 'lucide-react'
 import { type VideoWithCounts } from '@/store/useAppStore'
 import { timeAgo } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -77,7 +77,7 @@ export function VideoCard({ video, index, onClick, onDelete, onMoveToFolder, fol
               className="absolute top-2 right-11 opacity-0 group-hover:opacity-100 transition-opacity w-7 h-7 rounded-lg bg-white/90 dark:bg-slate-900/90 hover:bg-violet-100 dark:hover:bg-violet-900/50 text-violet-600 dark:text-violet-300 flex items-center justify-center shadow-md"
               aria-label={t('dashboard.moveToFolder')}
             >
-              <Folder2 className="w-3.5 h-3.5" />
+              <Folder className="w-3.5 h-3.5" />
             </button>
             {showFolderMenu && (
               <div

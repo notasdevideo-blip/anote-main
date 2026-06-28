@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Plus, Search, PlayCircle, Sparkles, Users, Eye, Pencil, ExternalLink, FileText, X, Loader2, FolderPlus, ChevronDown, ChevronRight, Folder2, MoreHorizontal, Trash2, Check } from 'lucide-react'
+import { Plus, Search, PlayCircle, Sparkles, Users, Eye, Pencil, ExternalLink, FileText, X, Loader2, FolderPlus, ChevronDown, ChevronRight, Folder as FolderIcon, MoreHorizontal, Trash2, Check } from 'lucide-react'
 import { useAppStore, type VideoWithCounts, type Folder } from '@/store/useAppStore'
 import { apiFetch, formatTimestamp, timeAgo } from '@/lib/api'
 import { VideoCard, getFolderColor } from '@/components/VideoCard'
@@ -87,7 +87,7 @@ function FolderSection({
     setEditing(false)
   }
 
-  const handleDelete = async () => {
+  const handleDeleteFolder = async () => {
     if (!confirm(t('dashboard.deleteFolderConfirm'))) return
     try {
       await apiFetch(`/api/folders/${folder.id}`, { method: 'DELETE' })
@@ -117,7 +117,7 @@ function FolderSection({
         className="w-full flex items-center gap-3 px-4 py-3 hover:bg-violet-50/50 dark:hover:bg-violet-950/20 transition-colors"
       >
         <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ backgroundColor: `${color}15` }}>
-          <Folder2 className="w-4 h-4" style={{ color }} />
+          <FolderIcon className="w-4 h-4" style={{ color }} />
         </div>
         <div className="flex-1 min-w-0 text-left">
           {editing ? (
@@ -173,7 +173,7 @@ function FolderSection({
                     <Pencil className="w-3 h-3" /> {t('common.edit')}
                   </button>
                   <button
-                    onClick={() => { handleDelete(); setShowMenu(false) }}
+                    onClick={() => { handleDeleteFolder(); setShowMenu(false) }}
                     className="w-full text-left px-3 py-2 text-xs text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20 flex items-center gap-2"
                   >
                     <Trash2 className="w-3 h-3" /> {t('common.delete')}
@@ -713,7 +713,7 @@ export function Dashboard() {
       ) : (
         <div>
 
-          {/* Shared with me section */
+          {/* Shared with me section */}
           {!sharedLoading && sharedVideos.length > 0 && (
             <div>
               <div className="flex items-center gap-2 mb-4">
@@ -872,7 +872,7 @@ export function Dashboard() {
               </div>
             )}
           </div>
-        </>
+        </div>
       )}
     </div>
   )
