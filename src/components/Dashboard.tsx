@@ -711,7 +711,7 @@ export function Dashboard() {
           )}
         </AnimatePresence>
       ) : (
-        <>
+        <div>
 
           {/* Shared with me section */
           {!sharedLoading && sharedVideos.length > 0 && (
