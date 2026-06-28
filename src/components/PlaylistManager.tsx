@@ -138,18 +138,30 @@ export function PlaylistManager({ videos, openVideo }: PlaylistManagerProps) {
 
     setCurrentPlaylist(playlist)
     setPlaylistVideoIndex(startIndex)
-    setCurrentVideo({
-      id: item.video.id,
-      youtubeUrl: item.video.youtubeUrl || '',
-      youtubeId: item.video.youtubeId,
-      title: item.video.title,
-      thumbnailUrl: item.video.thumbnailUrl,
-      userId: userId || '',
-      createdAt: '',
-      updatedAt: '',
-      _count: { annotations: item.video._count.annotations },
-    })
-    setCurrentAnnotations([])
+
+    // Fetch full video data via API to ensure all fields are present
+    try {
+      const [videoData, annotationsData] = await Promise.all([
+        apiFetch(`/api/videos/${item.video.id}`),
+        apiFetch(`/api/videos/${item.video.id}/annotations`),
+      ])
+      setCurrentVideo({
+        id: videoData.id,
+        youtubeUrl: videoData.youtubeUrl || '',
+        youtubeId: videoData.youtubeId,
+        filePath: videoData.filePath || '',
+        title: videoData.title,
+        thumbnailUrl: videoData.thumbnailUrl,
+        userId: userId || '',
+        createdAt: videoData.createdAt,
+        updatedAt: videoData.updatedAt,
+        _count: videoData._count || { annotations: annotationsData.length },
+      })
+      setCurrentAnnotations(annotationsData)
+    } catch (err) {
+      console.error('Failed to load playlist video:', err)
+    }
+
     setView('annotate')
   }
 
