@@ -338,6 +338,8 @@ const pt: typeof import('./en').default = {
     noAnnotations: 'Sem anota\u00e7\u00f5es para resumir',
     error: 'Falha ao gerar o resumo',
     summary: 'Resumo',
+    videoSummary: 'Resumo do V\u00eddeo',
+    videoSummaryOf: 'Resumo do V\u00eddeo: {{title}}',
   },
   pdf: {
     exportAnnotations: 'Exportar como PDF',

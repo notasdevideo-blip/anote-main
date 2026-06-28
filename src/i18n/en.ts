@@ -349,6 +349,8 @@ const en = {
     noAnnotations: 'No annotations to summarize',
     error: 'Failed to generate summary',
     summary: 'Summary',
+    videoSummary: 'Video Summary',
+    videoSummaryOf: 'Video Summary: {{title}}',
   },
   pdf: {
     exportAnnotations: 'Export as PDF',
