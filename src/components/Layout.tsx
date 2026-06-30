@@ -14,6 +14,7 @@ import {
   ChevronDown,
   HelpCircle,
 } from 'lucide-react'
+import { signOut } from 'next-auth/react'
 import { useAppStore, type View } from '@/store/useAppStore'
 import { cn } from '@/lib/utils'
 import { useT } from '@/i18n'
@@ -60,9 +61,10 @@ export function Layout({ children }: LayoutProps) {
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [userMenuOpen])
 
-  const handleSignOut = () => {
+  const handleSignOut = async () => {
     localStorage.removeItem('annotube_user_id')
-    window.location.reload()
+    await signOut({ redirect: false })
+    window.location.href = '/'
   }
 
   const handleNav = (v: View) => {
@@ -86,7 +88,7 @@ export function Layout({ children }: LayoutProps) {
               <PlayCircle className="w-4.5 h-4.5 text-white" />
             </div>
             <span className="text-sm font-bold bg-gradient-to-r from-violet-600 to-purple-600 bg-clip-text text-transparent hidden sm:inline">
-              Annotube
+              OMNI
             </span>
           </button>
 
@@ -144,7 +146,7 @@ export function Layout({ children }: LayoutProps) {
             >
               <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-violet-500 to-purple-600 flex items-center justify-center shadow-sm shadow-violet-500/20">
                 {user?.avatar ? (
-                  <img src={user.avatar} alt={user.name} className="w-full h-full rounded-lg object-cover" />
+                  <img src={user.avatar} alt={user.name} loading="lazy" className="w-full h-full rounded-lg object-cover" />
                 ) : (
                   <User className="w-3.5 h-3.5 text-white" />
                 )}
@@ -192,7 +194,7 @@ export function Layout({ children }: LayoutProps) {
             >
               <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-violet-500 to-purple-600 flex items-center justify-center shadow-sm shadow-violet-500/20">
                 {user?.avatar ? (
-                  <img src={user.avatar} alt={user.name} className="w-full h-full rounded-lg object-cover" />
+                  <img src={user.avatar} alt={user.name} loading="lazy" className="w-full h-full rounded-lg object-cover" />
                 ) : (
                   <User className="w-3.5 h-3.5 text-white" />
                 )}
@@ -221,7 +223,7 @@ export function Layout({ children }: LayoutProps) {
                 <div className="flex items-center gap-3">
                   <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-500 to-purple-600 flex items-center justify-center shadow-sm shadow-violet-500/20">
                     {user?.avatar ? (
-                      <img src={user.avatar} alt={user.name} className="w-full h-full rounded-xl object-cover" />
+                      <img src={user.avatar} alt={user.name} loading="lazy" className="w-full h-full rounded-xl object-cover" />
                     ) : (
                       <User className="w-4 h-4 text-white" />
                     )}

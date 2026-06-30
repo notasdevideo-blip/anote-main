@@ -26,7 +26,7 @@ interface PlaylistManagerProps {
 }
 
 export function PlaylistManager({ videos, openVideo }: PlaylistManagerProps) {
-  const t = useT()
+  const { t } = useT()
   const {
     playlists,
     setPlaylists,
@@ -150,6 +150,8 @@ export function PlaylistManager({ videos, openVideo }: PlaylistManagerProps) {
         youtubeUrl: videoData.youtubeUrl || '',
         youtubeId: videoData.youtubeId,
         filePath: videoData.filePath || '',
+        fileSize: videoData.fileSize || 0,
+        folderId: videoData.folderId || null,
         title: videoData.title,
         thumbnailUrl: videoData.thumbnailUrl,
         userId: userId || '',
@@ -331,7 +333,7 @@ export function PlaylistManager({ videos, openVideo }: PlaylistManagerProps) {
                                 <span className="w-5 text-center text-[10px] font-mono text-muted-foreground flex-shrink-0">{idx + 1}</span>
                                 <div className="w-12 h-7 rounded overflow-hidden bg-muted flex-shrink-0 relative">
                                   {item.video.thumbnailUrl ? (
-                                    <img src={item.video.thumbnailUrl} alt="" className="w-full h-full object-cover" />
+                                    <img src={item.video.thumbnailUrl} alt="" loading="lazy" className="w-full h-full object-cover" />
                                   ) : (
                                     <div className="w-full h-full flex items-center justify-center">
                                       <PlayCircle className="w-3 h-3 text-violet-300" />
@@ -371,7 +373,7 @@ export function PlaylistManager({ videos, openVideo }: PlaylistManagerProps) {
                                     >
                                       <div className="w-10 h-6 rounded overflow-hidden bg-muted flex-shrink-0">
                                         {v.thumbnailUrl ? (
-                                          <img src={v.thumbnailUrl} alt="" className="w-full h-full object-cover" />
+                                          <img src={v.thumbnailUrl} alt="" loading="lazy" className="w-full h-full object-cover" />
                                         ) : (
                                           <div className="w-full h-full flex items-center justify-center">
                                             <PlayCircle className="w-2.5 h-2.5 text-violet-300" />

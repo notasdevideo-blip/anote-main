@@ -8,13 +8,15 @@ datasource db {
 }
 
 model User {
-  id        String   @id @default(cuid())
-  email     String   @unique
-  name      String
-  bio       String   @default("")
-  avatar    String   @default("")
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String
+  bio           String    @default("")
+  avatar        String    @default("")
+  emailVerified DateTime?
+  image         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
   videos             Video[]
   annotations        Annotation[]
@@ -49,6 +51,8 @@ model Folder {
   parent      Folder?    @relation("FolderNesting", fields: [parentId], references: [id], onDelete: SetNull)
   children    Folder[]   @relation("FolderNesting")
   videos      Video[]
+
+  @@index([userId])
 }
 
 model Video {
@@ -74,6 +78,10 @@ model Video {
   clips                  Clip[]
   progress               VideoProgress[]
   activities             Activity[]
+
+  @@index([userId])
+  @@index([workspaceId])
+  @@index([folderId])
 }
 
 model VideoProgress {
@@ -104,6 +112,10 @@ model VideoShare {
   video     Video  @relation(fields: [videoId], references: [id], onDelete: Cascade)
   owner     User   @relation("SharesOwned", fields: [ownerId], references: [id])
   sharedWith User?  @relation("SharedWith", fields: [sharedWithEmail], references: [email])
+
+  @@index([videoId])
+  @@index([ownerId])
+  @@index([sharedWithEmail])
 }
 
 model Annotation {
@@ -124,6 +136,9 @@ model Annotation {
   clips                   Clip[]
   hiddenBy                HiddenAnnotation[]
   reactions               Reaction[]
+
+  @@index([videoId])
+  @@index([userId])
 }
 
 model Reaction {
@@ -137,6 +152,7 @@ model Reaction {
   user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([annotationId, userId, emoji])
+  @@index([annotationId])
 }
 
 model Comment {
@@ -152,6 +168,8 @@ model Comment {
   user       User       @relation(fields: [userId], references: [id])
   parent     Comment?   @relation("CommentReplies", fields: [parentId], references: [id])
   replies    Comment[]  @relation("CommentReplies")
+
+  @@index([annotationId])
 }
 
 model Notification {
@@ -196,6 +214,8 @@ model Workspace {
   owner   User               @relation("WorkspaceOwner", fields: [ownerId], references: [id])
   members WorkspaceMember[]
   videos  Video[]
+
+  @@index([ownerId])
 }
 
 model WorkspaceMember {
@@ -210,6 +230,8 @@ model WorkspaceMember {
   user      User      @relation(fields: [userId], references: [id])
 
   @@unique([workspaceId, userId])
+  @@index([workspaceId])
+  @@index([userId])
 }
 
 model Playlist {
@@ -223,6 +245,8 @@ model Playlist {
   user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
   items              PlaylistVideo[]
   annotationPlaylists AnnotationPlaylist[]
+
+  @@index([userId])
 }
 
 model PlaylistVideo {
@@ -236,6 +260,8 @@ model PlaylistVideo {
   video    Video    @relation(fields: [videoId], references: [id], onDelete: Cascade)
 
   @@unique([playlistId, videoId])
+  @@index([playlistId])
+  @@index([videoId])
 }
 
 model AnnotationPlaylist {
@@ -250,6 +276,8 @@ model AnnotationPlaylist {
   items    AnnotationPlaylistItem[]
   playlist Playlist?                @relation(fields: [playlistId], references: [id], onDelete: Cascade)
   playlistId String?
+
+  @@index([userId])
 }
 
 model AnnotationPlaylistItem {
@@ -263,6 +291,8 @@ model AnnotationPlaylistItem {
   annotation        Annotation         @relation(fields: [annotationId], references: [id], onDelete: Cascade)
 
   @@unique([annotationPlaylistId, annotationId])
+  @@index([annotationPlaylistId])
+  @@index([annotationId])
 }
 
 model Clip {
@@ -280,6 +310,9 @@ model Clip {
   video      Video      @relation(fields: [videoId], references: [id], onDelete: Cascade)
   user       User       @relation(fields: [userId], references: [id])
   annotation Annotation? @relation(fields: [annotationId], references: [id], onDelete: SetNull)
+
+  @@index([videoId])
+  @@index([userId])
 }
 
 model HiddenAnnotation {
@@ -292,4 +325,7 @@ model HiddenAnnotation {
   annotation Annotation @relation(fields: [annotationId], references: [id], onDelete: Cascade)
 
   @@unique([userId, annotationId])
+  @@index([userId])
+  @@index([annotationId])
 }
+

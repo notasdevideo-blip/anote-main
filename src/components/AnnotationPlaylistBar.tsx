@@ -19,7 +19,7 @@ export function AnnotationPlaylistBar() {
   } = useAppStore()
 
   const scrollRef = useRef<HTMLDivElement>(null)
-  const itemRefs = useRef<Map<number, HTMLDivElement>>(new Map())
+  const itemRefs = useRef<Map<number, HTMLButtonElement>>(new Map())
 
   const items = currentAnnotationPlaylist?.items || []
   const currentItem = items[annotationPlaylistIndex] || null

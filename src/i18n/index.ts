@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { create } from 'zustand'
 import en, { type TranslationKeys } from './en'
 import pt from './pt'
@@ -18,7 +19,6 @@ const localeFlags: Record<Locale, string> = {
 
 export { localeLabels, localeFlags }
 
-// Simple template interpolation: {{key}} → value
 function interpolate(
   template: string,
   params?: Record<string, string | number>
@@ -29,13 +29,12 @@ function interpolate(
   )
 }
 
-// Resolve a dotted key like "dashboard.title" from the translation object
 function resolve(obj: Record<string, unknown>, path: string): string {
   const keys = path.split('.')
   let current: unknown = obj
   for (const k of keys) {
     if (current === null || current === undefined || typeof current !== 'object') {
-      return path // fallback: return the key itself
+      return path
     }
     current = (current as Record<string, unknown>)[k]
   }
@@ -48,10 +47,7 @@ interface I18nState {
 }
 
 export const useI18nStore = create<I18nState>((set) => ({
-  locale:
-    (typeof window !== 'undefined'
-      ? (localStorage.getItem('annotube_locale') as Locale)
-      : null) ?? 'en',
+  locale: 'en',
   setLocale: (locale: Locale) => {
     localStorage.setItem('annotube_locale', locale)
     set({ locale })
@@ -61,7 +57,13 @@ export const useI18nStore = create<I18nState>((set) => ({
 // Main hook: returns the t() function for the current locale
 export function useT() {
   const locale = useI18nStore((s) => s.locale)
+  const setLocale = useI18nStore((s) => s.setLocale)
   const translations = locales[locale] ?? locales.en
+
+  useEffect(() => {
+    const stored = localStorage.getItem('annotube_locale') as Locale | null
+    if (stored && stored !== locale) setLocale(stored)
+  }, [])
 
   const t = (key: string, params?: Record<string, string | number>): string => {
     const raw = resolve(translations as unknown as Record<string, unknown>, key)

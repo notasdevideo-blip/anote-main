@@ -7,10 +7,11 @@ interface YouTubePlayerProps {
   youtubeId: string
   onTimeUpdate?: (currentTime: number) => void
   onDurationChange?: (duration: number) => void
+  onPlayStateChange?: (playing: boolean) => void
   className?: string
 }
 
-export function YouTubePlayer({ youtubeId, onTimeUpdate, onDurationChange, className }: YouTubePlayerProps) {
+export function YouTubePlayer({ youtubeId, onTimeUpdate, onDurationChange, onPlayStateChange, className }: YouTubePlayerProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null)
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
@@ -37,11 +38,13 @@ export function YouTubePlayer({ youtubeId, onTimeUpdate, onDurationChange, class
     const handleMessage = (event: MessageEvent) => {
       if (!event.data) return
       if (event.data.event === 'onStateChange') {
-        if (event.data.info === 1) {
+        const isPlaying = event.data.info === 1
+        if (isPlaying) {
           startPolling()
         } else {
           stopPolling()
         }
+        onPlayStateChange?.(isPlaying)
       }
       if (event.data.event === 'infoDelivery') {
         if (typeof event.data.info?.currentTime === 'number') {

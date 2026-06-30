@@ -316,45 +316,6 @@ interface AppState {
   setShowOnboarding: (show: boolean) => void
   onboardingStep: number
   setOnboardingStep: (step: number) => void
-
-  // Feature 10: AI summary
-  aiSummary: Record<string, string>
-  setAiSummary: (videoId: string, summary: string) => void
-  aiSummaryLoading: string | null
-  setAiSummaryLoading: (videoId: string | null) => void
-
-  // Video summary (transcript-based)
-  videoSummary: Record<string, string>
-  setVideoSummary: (videoId: string, summary: string) => void
-  videoSummaryLoading: string | null
-  setVideoSummaryLoading: (videoId: string | null) => void
-
-  // AI Summary Panel (next to video, built-in InvokeLLM)
-  aiPanelSummary: Record<string, string>
-  setAiPanelSummary: (videoId: string, summary: string) => void
-  aiPanelLoading: string | null
-  setAiPanelLoading: (videoId: string | null) => void
-  showAiPanel: boolean
-  setShowAiPanel: (show: boolean) => void
-
-  // Video AI Summary Panel (enhanced, built-in InvokeLLM)
-  videoAiPanelSummary: Record<string, string>
-  setVideoAiPanelSummary: (videoId: string, summary: string) => void
-  videoAiPanelLoading: string | null
-  setVideoAiPanelLoading: (videoId: string | null) => void
-  showVideoAiPanel: boolean
-  setShowVideoAiPanel: (show: boolean) => void
-
-  // AI settings (Ollama / OpenAI-compatible)
-  aiSettings: {
-    provider: 'ollama' | 'openai-compatible' | 'builtin'
-    ollamaUrl: string
-    model: string
-    systemPrompt: string
-    customEndpoint: string
-    apiKey: string
-  }
-  setAiSettings: (settings: Partial<AppState['aiSettings']>) => void
 }
 
 export const useAppStore = create<AppState>((set) => ({
@@ -551,7 +512,7 @@ export const useAppStore = create<AppState>((set) => ({
   showShortcuts: false,
   setShowShortcuts: (showShortcuts) => set({ showShortcuts }),
 
-  theme: (typeof window !== 'undefined' && (localStorage.getItem('annotube_theme') as 'light' | 'dark' | 'system')) || 'system',
+  theme: 'system',
   setTheme: (theme) => {
     if (typeof window !== 'undefined') localStorage.setItem('annotube_theme', theme)
     set({ theme })
@@ -561,47 +522,4 @@ export const useAppStore = create<AppState>((set) => ({
   setShowOnboarding: (showOnboarding) => set({ showOnboarding }),
   onboardingStep: 0,
   setOnboardingStep: (onboardingStep) => set({ onboardingStep }),
-
-  aiSummary: {},
-  setAiSummary: (videoId, summary) =>
-    set((state) => ({ aiSummary: { ...state.aiSummary, [videoId]: summary } })),
-  aiSummaryLoading: null,
-  setAiSummaryLoading: (aiSummaryLoading) => set({ aiSummaryLoading }),
-
-  videoSummary: {},
-  setVideoSummary: (videoId, summary) =>
-    set((state) => ({ videoSummary: { ...state.videoSummary, [videoId]: summary } })),
-  videoSummaryLoading: null,
-  setVideoSummaryLoading: (videoSummaryLoading) => set({ videoSummaryLoading }),
-
-  aiPanelSummary: {},
-  setAiPanelSummary: (videoId, summary) =>
-    set((state) => ({ aiPanelSummary: { ...state.aiPanelSummary, [videoId]: summary } })),
-  aiPanelLoading: null,
-  setAiPanelLoading: (aiPanelLoading) => set({ aiPanelLoading }),
-  showAiPanel: false,
-  setShowAiPanel: (showAiPanel) => set({ showAiPanel }),
-
-  videoAiPanelSummary: {},
-  setVideoAiPanelSummary: (videoId, summary) =>
-    set((state) => ({ videoAiPanelSummary: { ...state.videoAiPanelSummary, [videoId]: summary } })),
-  videoAiPanelLoading: null,
-  setVideoAiPanelLoading: (videoAiPanelLoading) => set({ videoAiPanelLoading }),
-  showVideoAiPanel: false,
-  setShowVideoAiPanel: (showVideoAiPanel) => set({ showVideoAiPanel }),
-
-  aiSettings: (() => {
-    if (typeof window === 'undefined') return { provider: 'ollama' as const, ollamaUrl: 'http://localhost:11434', model: 'llama3.1', systemPrompt: '', customEndpoint: '', apiKey: '' }
-    try {
-      const saved = localStorage.getItem('annotube_ai_settings')
-      if (saved) return { ...{ provider: 'ollama' as const, ollamaUrl: 'http://localhost:11434', model: 'llama3.1', systemPrompt: '', customEndpoint: '', apiKey: '' }, ...JSON.parse(saved) }
-    } catch {}
-    return { provider: 'ollama' as const, ollamaUrl: 'http://localhost:11434', model: 'llama3.1', systemPrompt: '', customEndpoint: '', apiKey: '' }
-  })(),
-  setAiSettings: (settings) =>
-    set((state) => {
-      const updated = { ...state.aiSettings, ...settings }
-      if (typeof window !== 'undefined') localStorage.setItem('annotube_ai_settings', JSON.stringify(updated))
-      return { aiSettings: updated }
-    }),
 }))

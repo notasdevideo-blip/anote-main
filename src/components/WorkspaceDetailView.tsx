@@ -397,7 +397,7 @@ export function WorkspaceDetailView() {
                     {/* Thumbnail */}
                     <div className="w-24 h-14 rounded-lg overflow-hidden bg-muted flex-shrink-0 relative">
                       {video.thumbnailUrl ? (
-                        <img src={video.thumbnailUrl} alt="" className="w-full h-full object-cover" />
+                        <img src={video.thumbnailUrl} alt="" loading="lazy" className="w-full h-full object-cover" />
                       ) : (
                         <div className="w-full h-full flex items-center justify-center">
                           <PlayCircle className="w-6 h-6 text-violet-300" />

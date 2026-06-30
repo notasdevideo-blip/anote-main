@@ -421,7 +421,7 @@ export default function SharedVideoPage() {
           onClick={() => router.push('/')}
           className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 text-white text-sm font-medium shadow-lg shadow-violet-500/25 hover:shadow-violet-500/40 transition-all"
         >
-          {t('sharePage.goToAnnotube')}
+          {t('sharePage.goToOMNI')}
         </button>
       </div>
     )
@@ -436,7 +436,7 @@ export default function SharedVideoPage() {
         <button
           onClick={() => router.push('/')}
           className="p-2 rounded-lg hover:bg-muted transition-colors"
-          aria-label={t('sharePage.goToAnnotube')}
+          aria-label={t('sharePage.goToOMNI')}
         >
           <ArrowLeft className="w-4 h-4 text-muted-foreground" />
         </button>

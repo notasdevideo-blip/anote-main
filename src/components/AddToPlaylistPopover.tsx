@@ -26,7 +26,7 @@ export function AddToPlaylistPopover({ annotationId, onClose }: AddToPlaylistPop
 
   // Fetch playlists on mount
   useEffect(() => {
-    apiFetch('/api/annotation-playlists').then(setAnnotationPlaylists).catch(() => {})
+    apiFetch('/api/annotation-playlists').then(setAnnotationPlaylists).catch((err) => console.error('Failed to load playlists:', err))
   }, [setAnnotationPlaylists])
 
   // Close on click outside

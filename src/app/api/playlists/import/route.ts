@@ -76,48 +76,44 @@ export async function POST(req: NextRequest) {
     include: { _count: { select: { items: true } } },
   })
 
-  // Create videos and playlist items
-  const createdVideos: { id: string; youtubeId: string; title: string; thumbnailUrl: string; _count: { annotations: number } }[] = []
+  // Batch: find existing videos in one query
+  const youtubeIds = entries.map((e) => e.videoId)
+  const existingVideos = await db.video.findMany({
+    where: { userId, youtubeId: { in: youtubeIds } },
+    select: { id: true, youtubeId: true, title: true, thumbnailUrl: true, _count: { select: { annotations: true } } },
+  })
+  const existingMap = new Map(existingVideos.map((v) => [v.youtubeId, v]))
 
-  for (const entry of entries) {
-    // Deduplicate: skip if user already has this video
-    const existing = await db.video.findFirst({
-      where: { userId, youtubeId: entry.videoId },
+  // Batch: create missing videos
+  const newEntries = entries.filter((e) => !existingMap.has(e.videoId))
+  if (newEntries.length > 0) {
+    await db.video.createMany({
+      data: newEntries.map((e) => ({
+        youtubeUrl: `https://www.youtube.com/watch?v=${e.videoId}`,
+        youtubeId: e.videoId,
+        title: e.title,
+        thumbnailUrl: e.thumbnail,
+        userId,
+      })),
     })
-
-    let videoId: string
-
-    if (existing) {
-      videoId = existing.id
-      createdVideos.push(existing as typeof createdVideos[0])
-    } else {
-      const video = await db.video.create({
-        data: {
-          youtubeUrl: `https://www.youtube.com/watch?v=${entry.videoId}`,
-          youtubeId: entry.videoId,
-          title: entry.title,
-          thumbnailUrl: entry.thumbnail,
-          userId,
-        },
-        include: { _count: { select: { annotations: true } } },
-      })
-      videoId = video.id
-      createdVideos.push(video)
-    }
-
-    // Add to playlist (dedup by unique constraint — ignore conflicts)
-    try {
-      await db.playlistVideo.create({
-        data: {
-          playlistId: playlist.id,
-          videoId,
-          sortOrder: entry.position,
-        },
-      })
-    } catch {
-      // Unique constraint violation — video already in playlist, skip
-    }
   }
+
+  // Refetch all videos that should now exist (existing + newly created)
+  const allVideos = await db.video.findMany({
+    where: { userId, youtubeId: { in: youtubeIds } },
+    select: { id: true, youtubeId: true, title: true, thumbnailUrl: true, _count: { select: { annotations: true } } },
+  })
+  const allVideosMap = new Map(allVideos.map((v) => [v.youtubeId, v]))
+
+  // Batch: create playlist items
+  await db.playlistVideo.createMany({
+    data: entries.map((e) => {
+      const vid = allVideosMap.get(e.videoId)
+      return { playlistId: playlist.id, videoId: vid!.id, sortOrder: e.position }
+    }),
+  })
+
+  const createdVideos = allVideos
 
   // Return the full playlist with items
   const fullPlaylist = await db.playlist.findUnique({
@@ -173,7 +169,7 @@ async function fetchPlaylistItems(
   try {
     const feedUrl = `https://www.youtube.com/feeds/videos.xml?playlist_id=${playlistId}`
     const res = await fetch(feedUrl, {
-      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Annotube/1.0)' },
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; OMNI/1.0)' },
       signal: AbortSignal.timeout(15000),
     })
 
@@ -215,7 +211,7 @@ async function fetchPlaylistItems(
   try {
     const pageUrl = `https://www.youtube.com/playlist?list=${playlistId}`
     const res = await fetch(pageUrl, {
-      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Annotube/1.0)' },
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; OMNI/1.0)' },
       signal: AbortSignal.timeout(15000),
     })
 
@@ -228,7 +224,7 @@ async function fetchPlaylistItems(
         const tabs = data?.contents?.twoColumnBrowseResultsRenderer?.tabs
         if (tabs) {
           const contentTab = tabs.find(
-            (t: Record<string, unknown>) => t.tabRenderer?.selected
+            (t: Record<string, unknown>) => (t as Record<string, any>)?.tabRenderer?.selected
           )
           const items =
             contentTab?.tabRenderer?.content?.sectionListRenderer?.contents?.[0]

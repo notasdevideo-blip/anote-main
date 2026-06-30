@@ -105,7 +105,7 @@ export function NotificationPanel() {
         setNotifications(data.notifications)
         setUnreadCount(data.unreadCount)
       })
-      .catch(console.error)
+      .catch((err) => console.error(err))
       .finally(() => {
         fetchingRef.current = false
       })

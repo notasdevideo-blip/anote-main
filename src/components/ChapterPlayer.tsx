@@ -59,7 +59,7 @@ export function ChapterPlayer({
         : isPast
           ? 1
           : 0
-      return { ...ch, status: (isPast ? 'done' : isCurrent ? 'active' : 'upcoming') as const, progress, end }
+      return { ...ch, status: (isPast ? 'done' : isCurrent ? 'active' : 'upcoming') as 'done' | 'active' | 'upcoming', progress, end }
     })
   }, [sorted, currentTime])
 

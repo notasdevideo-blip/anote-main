@@ -1,8 +1,9 @@
-const userId = typeof window !== 'undefined' ? localStorage.getItem('annotube_user_id') : null
-
-export async function apiFetch(path: string, options: RequestInit = {}) {
-  const uid = userId || localStorage.getItem('annotube_user_id')
-  // Don't set Content-Type for FormData — the browser sets it with the correct boundary
+export async function apiFetch(
+  path: string,
+  options: RequestInit & { timeout?: number; retries?: number } = {},
+) {
+  const { timeout = 15000, retries = 1, ...fetchOptions } = options
+  const uid = typeof window !== 'undefined' ? localStorage.getItem('annotube_user_id') : null
   const isFormData = options.body instanceof FormData
   const headers: Record<string, string> = {
     ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
@@ -11,12 +12,23 @@ export async function apiFetch(path: string, options: RequestInit = {}) {
   if (uid) {
     headers['x-user-id'] = uid
   }
-  const res = await fetch(path, { ...options, headers })
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ error: 'Request failed' }))
-    throw new Error(err.error || 'Request failed')
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const res = await fetch(path, {
+        ...fetchOptions,
+        headers,
+        signal: options.signal ?? AbortSignal.timeout(timeout),
+      })
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ error: 'Request failed' }))
+        throw new Error(err.error || 'Request failed')
+      }
+      return res.json()
+    } catch (err) {
+      if (attempt === retries) throw err
+      await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt + Math.random() * 200))
+    }
   }
-  return res.json()
 }
 
 export function formatTimestamp(seconds: number): string {

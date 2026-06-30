@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Plus, Search, PlayCircle, Sparkles, Users, Eye, Pencil, ExternalLink, FileText, X, Loader2, FolderPlus, ChevronDown, ChevronRight, Folder as FolderIcon, MoreHorizontal, Trash2, Check, ArrowUpDown, CheckSquare, Square, Camera } from 'lucide-react'
 import { useAppStore, type VideoWithCounts, type Folder, type SortOption } from '@/store/useAppStore'
@@ -10,6 +10,7 @@ import { PlaylistManager } from '@/components/PlaylistManager'
 import { AnnotationPlaylistManager } from '@/components/AnnotationPlaylistManager'
 import { TimestampBadge } from '@/components/TimestampBadge'
 import { ActivityFeed } from '@/components/ActivityFeed'
+import { ShareDialog } from '@/components/ShareDialog'
 import { cn } from '@/lib/utils'
 import { useT } from '@/i18n'
 
@@ -53,6 +54,9 @@ function FolderSection({
   bulkMode,
   selectedVideoIds,
   onToggleVideoSelection,
+  videoProgress,
+  onShare,
+  collapsedAll,
 }: {
   folder: Folder
   videos: VideoWithCounts[]
@@ -66,10 +70,14 @@ function FolderSection({
   bulkMode?: boolean
   selectedVideoIds?: Set<string>
   onToggleVideoSelection?: (id: string) => void
+  videoProgress?: Record<string, { position: number; duration: number }>
+  onShare?: (videoId: string) => void
+  collapsedAll?: boolean
 }) {
   const { t } = useT()
   const [collapsed, setCollapsed] = useState(false)
   const [editing, setEditing] = useState(false)
+  const displayCollapsed = collapsedAll !== undefined ? collapsedAll : collapsed
   const [editName, setEditName] = useState(folder.name)
   const [showMenu, setShowMenu] = useState(false)
   const [selectedColor, setSelectedColor] = useState(folder.color)
@@ -132,13 +140,22 @@ function FolderSection({
   return (
     <div className="rounded-2xl border border-violet-100/80 dark:border-violet-800/20 bg-white/60 dark:bg-slate-950/30 backdrop-blur-sm overflow-hidden">
       {/* Folder header */}
-      <button
-        onClick={() => setCollapsed(!collapsed)}
-        className="w-full flex items-center gap-3 px-4 py-3 hover:bg-violet-50/50 dark:hover:bg-violet-950/20 transition-colors"
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={() => {
+          if (collapsedAll !== undefined) {
+            setCollapsed(!collapsedAll)
+          } else {
+            setCollapsed(!collapsed)
+          }
+        }}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setCollapsed(!collapsed) } }}
+        className="w-full flex items-center gap-3 px-4 py-3 hover:bg-violet-50/50 dark:hover:bg-violet-950/20 transition-colors cursor-pointer"
       >
         <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 overflow-hidden" style={{ backgroundColor: folder.coverImage ? 'transparent' : `${color}15` }}>
           {folder.coverImage ? (
-            <img src={folder.coverImage} alt={folder.name} className="w-full h-full object-cover" />
+            <img src={folder.coverImage} alt={folder.name} loading="lazy" className="w-full h-full object-cover outline outline-1 outline-black/10 dark:outline-white/10" />
           ) : (
             <FolderIcon className="w-4 h-4" style={{ color }} />
           )}
@@ -222,13 +239,13 @@ function FolderSection({
               )}
             </div>
           )}
-          {collapsed ? <ChevronRight className="w-4 h-4 text-muted-foreground" /> : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
+          {displayCollapsed ? <ChevronRight className="w-4 h-4 text-muted-foreground" /> : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
         </div>
-      </button>
+      </div>
 
       {/* Folder videos */}
       <AnimatePresence>
-        {!collapsed && (
+        {!displayCollapsed && (
           <motion.div
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
@@ -269,6 +286,8 @@ function FolderSection({
                           onDelete={() => handleDelete(video.id)}
                           onMoveToFolder={onMoveToFolder}
                           folders={allFolders}
+                          progress={videoProgress?.[video.id] ?? null}
+                          onShare={onShare ? () => onShare(video.id) : undefined}
                         />
                       </div>
                     ))}
@@ -324,12 +343,19 @@ interface SearchAnnotation {
   video: { id: string; title: string; youtubeId: string; thumbnailUrl: string }
 }
 
-/* ─── Sort utility ─── */
 const sortVideos = (list: VideoWithCounts[], sortBy: SortOption): VideoWithCounts[] => {
   const sorted = [...list]
   switch (sortBy) {
-    case 'newest': sorted.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()); break
-    case 'oldest': sorted.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()); break
+    case 'newest': {
+      const withTime = sorted.map((v) => ({ v, t: new Date(v.createdAt).getTime() }))
+      withTime.sort((a, b) => b.t - a.t)
+      return withTime.map((x) => x.v)
+    }
+    case 'oldest': {
+      const withTime = sorted.map((v) => ({ v, t: new Date(v.createdAt).getTime() }))
+      withTime.sort((a, b) => a.t - b.t)
+      return withTime.map((x) => x.v)
+    }
     case 'titleAsc': sorted.sort((a, b) => a.title.localeCompare(b.title)); break
     case 'titleDesc': sorted.sort((a, b) => b.title.localeCompare(a.title)); break
     case 'mostAnnotations': sorted.sort((a, b) => b._count.annotations - a._count.annotations); break
@@ -341,7 +367,26 @@ const sortVideos = (list: VideoWithCounts[], sortBy: SortOption): VideoWithCount
 /* ─── Dashboard ─── */
 export function Dashboard() {
   const { t } = useT()
-  const { videos, setVideos, folders, setFolders, addFolder, updateFolder, removeFolder, setView, setCurrentVideo, setCurrentAnnotations, userId, sortBy, setSortBy, selectedVideoIds, toggleVideoSelection, selectAllVideos, deselectAllVideos } = useAppStore()
+  const videos = useAppStore((s) => s.videos)
+  const setVideos = useAppStore((s) => s.setVideos)
+  const folders = useAppStore((s) => s.folders)
+  const setFolders = useAppStore((s) => s.setFolders)
+  const addFolder = useAppStore((s) => s.addFolder)
+  const updateFolder = useAppStore((s) => s.updateFolder)
+  const removeFolder = useAppStore((s) => s.removeFolder)
+  const setView = useAppStore((s) => s.setView)
+  const setCurrentVideo = useAppStore((s) => s.setCurrentVideo)
+  const setCurrentAnnotations = useAppStore((s) => s.setCurrentAnnotations)
+  const userId = useAppStore((s) => s.userId)
+  const sortBy = useAppStore((s) => s.sortBy)
+  const setSortBy = useAppStore((s) => s.setSortBy)
+  const videoProgress = useAppStore((s) => s.videoProgress)
+  const playlists = useAppStore((s) => s.playlists)
+  const setPlaylists = useAppStore((s) => s.setPlaylists)
+  const selectedVideoIds = useAppStore((s) => s.selectedVideoIds)
+  const toggleVideoSelection = useAppStore((s) => s.toggleVideoSelection)
+  const selectAllVideos = useAppStore((s) => s.selectAllVideos)
+  const deselectAllVideos = useAppStore((s) => s.deselectAllVideos)
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [searchResults, setSearchResults] = useState<{ videos: SearchVideo[]; annotations: SearchAnnotation[] } | null>(null)
@@ -354,7 +399,11 @@ export function Dashboard() {
   const [bulkMode, setBulkMode] = useState(false)
   const [bulkFolderId, setBulkFolderId] = useState<string | null>(null)
   const [bulkDeleting, setBulkDeleting] = useState(false)
+  const [bulkPlaylistId, setBulkPlaylistId] = useState<string | null>(null)
+  const [bulkAddingToPlaylist, setBulkAddingToPlaylist] = useState(false)
   const [creatingSubfolderParentId, setCreatingSubfolderParentId] = useState<string | null>(null)
+  const [shareVideoId, setShareVideoId] = useState<string | null>(null)
+  const [collapsedAll, setCollapsedAll] = useState(false)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const isSearching = search.trim().length >= 2
@@ -382,6 +431,16 @@ export function Dashboard() {
     }
   }, [userId, setFolders])
 
+  const fetchPlaylists = useCallback(async () => {
+    if (!userId) return
+    try {
+      const data = await apiFetch('/api/playlists')
+      setPlaylists(data)
+    } catch (err) {
+      console.error(err)
+    }
+  }, [userId, setPlaylists])
+
   const fetchShared = useCallback(async () => {
     if (!userId) return
     try {
@@ -398,8 +457,9 @@ export function Dashboard() {
   useEffect(() => {
     fetchVideos()
     fetchFolders()
+    fetchPlaylists()
     fetchShared()
-  }, [fetchVideos, fetchFolders, fetchShared])
+  }, [fetchVideos, fetchFolders, fetchPlaylists, fetchShared])
 
   /* Debounced search */
   useEffect(() => {
@@ -535,6 +595,30 @@ export function Dashboard() {
     }
   }
 
+  const handleBulkAddToPlaylist = async () => {
+    if (!bulkPlaylistId || selectedVideoIds.size === 0) return
+    setBulkAddingToPlaylist(true)
+    try {
+      for (const id of selectedVideoIds) {
+        try {
+          await apiFetch(`/api/playlists/${bulkPlaylistId}/videos`, {
+            method: 'POST',
+            body: JSON.stringify({ videoId: id }),
+          })
+        } catch {
+          // skip duplicates
+        }
+      }
+      deselectAllVideos()
+      setBulkMode(false)
+      setBulkPlaylistId(null)
+    } catch (err) {
+      console.error(err)
+    } finally {
+      setBulkAddingToPlaylist(false)
+    }
+  }
+
   const handleBulkDelete = async () => {
     if (!confirm(t('bulk.deleteConfirm', { count: selectedVideoIds.size }))) return
     setBulkDeleting(true)
@@ -581,35 +665,38 @@ export function Dashboard() {
     }
   }
 
-  const totalResults = searchResults
-    ? searchResults.videos.length + searchResults.annotations.length
-    : 0
+  const totalResults = useMemo(
+    () => searchResults ? searchResults.videos.length + searchResults.annotations.length : 0,
+    [searchResults]
+  )
 
-  // Group videos by folder and apply sorting
-  const folderVideosMap = new Map<string, VideoWithCounts[]>()
-  const uncategorizedVideosRaw: VideoWithCounts[] = []
-  for (const v of videos) {
-    if (v.folderId) {
-      const existing = folderVideosMap.get(v.folderId) || []
-      existing.push(v)
-      folderVideosMap.set(v.folderId, existing)
-    } else {
-      uncategorizedVideosRaw.push(v)
+  const videoMap = useMemo(() => new Map(videos.map((v) => [v.id, v])), [videos])
+
+  const { uncategorizedVideos, sortedFolderVideosMap } = useMemo(() => {
+    const folderVideosMap = new Map<string, VideoWithCounts[]>()
+    const uncategorizedVideosRaw: VideoWithCounts[] = []
+    for (const v of videos) {
+      if (v.folderId) {
+        const existing = folderVideosMap.get(v.folderId) || []
+        existing.push(v)
+        folderVideosMap.set(v.folderId, existing)
+      } else {
+        uncategorizedVideosRaw.push(v)
+      }
     }
-  }
-  const uncategorizedVideos = sortVideos(uncategorizedVideosRaw, sortBy)
-  // Sort each folder's videos
-  const sortedFolderVideosMap = new Map<string, VideoWithCounts[]>()
-  for (const [folderId, vids] of folderVideosMap) {
-    sortedFolderVideosMap.set(folderId, sortVideos(vids, sortBy))
-  }
+    const sortedFolderVideosMap = new Map<string, VideoWithCounts[]>()
+    for (const [folderId, vids] of folderVideosMap) {
+      sortedFolderVideosMap.set(folderId, sortVideos(vids, sortBy))
+    }
+    return { uncategorizedVideos: sortVideos(uncategorizedVideosRaw, sortBy), sortedFolderVideosMap }
+  }, [videos, sortBy])
 
   return (
     <div className="space-y-8">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl md:text-3xl font-bold text-foreground">
+          <h1 className="text-2xl md:text-3xl font-bold text-foreground text-balance">
             {t('dashboard.title')}
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
@@ -658,7 +745,7 @@ export function Dashboard() {
               setCurrentVideo(null)
               setView('annotate')
             }}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 text-white text-sm font-medium shadow-lg shadow-violet-500/25 hover:shadow-violet-500/40 hover:from-violet-700 hover:to-purple-700 transition-all duration-200 active:scale-[0.98]"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 text-white text-sm font-medium shadow-lg shadow-violet-500/25 hover:shadow-violet-500/40 hover:from-violet-700 hover:to-purple-700 transition-[scale,box-shadow,background-color] duration-200 active:scale-[0.96]"
           >
             <Plus className="w-4 h-4" />
             {t('dashboard.newAnnotation')}
@@ -787,14 +874,14 @@ export function Dashboard() {
                 <div>
                   <div className="flex items-center gap-2 mb-4">
                     <Sparkles className="w-4 h-4 text-violet-500" />
-                    <h2 className="text-sm font-semibold text-foreground">{t('dashboard.matchingVideos')}</h2>
-                    <span className="text-xs text-muted-foreground">({searchResults.videos.length})</span>
+                    <h2 className="text-sm font-semibold text-foreground text-balance">{t('dashboard.matchingVideos')}</h2>
+                    <span className="text-xs text-muted-foreground tabular-nums">({searchResults.videos.length})</span>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                     {searchResults.videos.map((sv) => {
-                      const fullVideo = videos.find((v) => v.id === sv.id)
+                      const fullVideo = videoMap.get(sv.id)
                       return fullVideo ? (
-                        <VideoCard key={sv.id} video={fullVideo} index={0} onClick={() => openVideo(fullVideo)} onDelete={() => handleDelete(fullVideo.id)} onMoveToFolder={handleMoveToFolder} folders={folders} />
+                        <VideoCard key={sv.id} video={fullVideo} index={0} onClick={() => openVideo(fullVideo)} onDelete={() => handleDelete(fullVideo.id)} onMoveToFolder={handleMoveToFolder} folders={folders} progress={videoProgress[fullVideo.id] ?? null} onShare={() => setShareVideoId(fullVideo.id)} />
                       ) : (
                         <motion.div
                           key={sv.id}
@@ -805,7 +892,7 @@ export function Dashboard() {
                         >
                           <div className="relative aspect-video bg-muted overflow-hidden">
                             {sv.thumbnailUrl ? (
-                              <img src={sv.thumbnailUrl} alt={sv.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                              <img src={sv.thumbnailUrl} alt={sv.title} loading="lazy" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 outline outline-1 outline-black/10 dark:outline-white/10" style={{ outlineOffset: -1 }} />
                             ) : (
                               <div className="w-full h-full flex items-center justify-center"><PlayCircle className="w-10 h-10 text-violet-300" /></div>
                             )}
@@ -814,7 +901,7 @@ export function Dashboard() {
                             <h3 className="text-sm font-medium text-foreground leading-snug line-clamp-2 mb-2">
                               <HighlightText text={sv.title} query={search.trim()} />
                             </h3>
-                            <span className="text-[10px] text-muted-foreground">{sv._count.annotations} {t('common.note')}</span>
+                            <span className="text-[10px] text-muted-foreground tabular-nums">{sv._count.annotations} {t('common.note')}</span>
                           </div>
                         </motion.div>
                       )
@@ -827,8 +914,8 @@ export function Dashboard() {
                 <div>
                   <div className="flex items-center gap-2 mb-4">
                     <FileText className="w-4 h-4 text-violet-500" />
-                    <h2 className="text-sm font-semibold text-foreground">{t('dashboard.matchingAnnotations')}</h2>
-                    <span className="text-xs text-muted-foreground">({searchResults.annotations.length})</span>
+                    <h2 className="text-sm font-semibold text-foreground text-balance">{t('dashboard.matchingAnnotations')}</h2>
+                    <span className="text-xs text-muted-foreground tabular-nums">({searchResults.annotations.length})</span>
                   </div>
                   <div className="space-y-2">
                     <AnimatePresence>
@@ -843,7 +930,7 @@ export function Dashboard() {
                         >
                           <div className="w-16 h-9 rounded-lg overflow-hidden flex-shrink-0 bg-muted">
                             {a.video.thumbnailUrl ? (
-                              <img src={a.video.thumbnailUrl} alt="" className="w-full h-full object-cover" />
+                              <img src={a.video.thumbnailUrl} alt="" loading="lazy" className="w-full h-full object-cover outline outline-1 outline-black/10 dark:outline-white/10" style={{ outlineOffset: -1 }} />
                             ) : (
                               <div className="w-full h-full flex items-center justify-center"><PlayCircle className="w-4 h-4 text-violet-300" /></div>
                             )}
@@ -879,8 +966,8 @@ export function Dashboard() {
             <div>
               <div className="flex items-center gap-2 mb-4">
                 <Users className="w-4 h-4 text-violet-500" />
-                <h2 className="text-sm font-semibold text-foreground">{t('dashboard.sharedWithMe')}</h2>
-                <span className="text-xs text-muted-foreground">({sharedVideos.length})</span>
+                <h2 className="text-sm font-semibold text-foreground text-balance">{t('dashboard.sharedWithMe')}</h2>
+                <span className="text-xs text-muted-foreground tabular-nums">({sharedVideos.length})</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 <AnimatePresence>
@@ -898,7 +985,9 @@ export function Dashboard() {
                           <img
                             src={share.video.thumbnailUrl}
                             alt={share.video.title}
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                            loading="lazy"
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 outline outline-1 outline-black/10 dark:outline-white/10"
+                            style={{ outlineOffset: -1 }}
                           />
                         ) : (
                           <div className="w-full h-full flex items-center justify-center">
@@ -935,7 +1024,7 @@ export function Dashboard() {
                               {share.owner.name}
                             </span>
                           </div>
-                          <span className="text-[10px] text-muted-foreground">
+                          <span className="text-[10px] text-muted-foreground tabular-nums">
                             {share.video._count.annotations} {t('common.note')}
                           </span>
                         </div>
@@ -957,7 +1046,7 @@ export function Dashboard() {
           <div>
             <div className="flex items-center gap-2 mb-4">
               <Sparkles className="w-4 h-4 text-violet-500" />
-              <h2 className="text-sm font-semibold text-foreground">{t('dashboard.activityFeed')}</h2>
+              <h2 className="text-sm font-semibold text-foreground text-balance">{t('dashboard.activityFeed')}</h2>
             </div>
             <ActivityFeed />
           </div>
@@ -965,6 +1054,17 @@ export function Dashboard() {
           {/* Folders with videos */}
           {folders.length > 0 && (
             <div className="space-y-4">
+              <div className="flex items-center justify-between mb-2">
+                <h2 className="text-sm font-semibold text-foreground text-balance">
+                  {t('dashboard.folders')}
+                </h2>
+                <button
+                  onClick={() => setCollapsedAll(!collapsedAll)}
+                  className="text-xs text-violet-600 dark:text-violet-400 hover:underline"
+                >
+                  {collapsedAll ? t('dashboard.expandAll') : t('dashboard.collapseAll')}
+                </button>
+              </div>
               {folders.map((folder) => (
                 <FolderSection
                   key={folder.id}
@@ -985,6 +1085,9 @@ export function Dashboard() {
                   bulkMode={bulkMode}
                   selectedVideoIds={selectedVideoIds}
                   onToggleVideoSelection={toggleVideoSelection}
+                  videoProgress={videoProgress}
+                  onShare={(videoId) => setShareVideoId(videoId)}
+                  collapsedAll={collapsedAll}
                 />
               ))}
             </div>
@@ -994,8 +1097,8 @@ export function Dashboard() {
           <div>
             <div className="flex items-center gap-2 mb-4">
               <Sparkles className="w-4 h-4 text-violet-500" />
-              <h2 className="text-sm font-semibold text-foreground">{t('dashboard.uncategorized')}</h2>
-              <span className="text-xs text-muted-foreground">({uncategorizedVideos.length})</span>
+              <h2 className="text-sm font-semibold text-foreground text-balance">{t('dashboard.uncategorized')}</h2>
+              <span className="text-xs text-muted-foreground tabular-nums">({uncategorizedVideos.length})</span>
               {bulkMode && uncategorizedVideos.length > 0 && (
                 <>
                   <button
@@ -1064,6 +1167,8 @@ export function Dashboard() {
                         onDelete={() => handleDelete(video.id)}
                         onMoveToFolder={handleMoveToFolder}
                         folders={folders}
+                        progress={videoProgress[video.id] ?? null}
+                        onShare={() => setShareVideoId(video.id)}
                       />
                     </div>
                   ))}
@@ -1118,6 +1223,25 @@ export function Dashboard() {
                         {t('bulk.moveToFolder')}
                       </button>
                     )}
+                    <select
+                      value={bulkPlaylistId || ''}
+                      onChange={(e) => setBulkPlaylistId(e.target.value || null)}
+                      className="px-3 py-2 rounded-xl border border-violet-200 dark:border-violet-700/50 text-sm bg-white dark:bg-slate-950/50 text-foreground focus:outline-none focus:ring-2 focus:ring-violet-500"
+                    >
+                      <option value="">{t('bulk.addToPlaylist')}</option>
+                      {playlists.map((p) => (
+                        <option key={p.id} value={p.id}>{p.name}</option>
+                      ))}
+                    </select>
+                    {bulkPlaylistId && (
+                      <button
+                        onClick={handleBulkAddToPlaylist}
+                        disabled={bulkAddingToPlaylist}
+                        className="px-3 py-2 rounded-xl bg-violet-600 text-white text-sm font-medium hover:bg-violet-700 disabled:opacity-50 transition-colors"
+                      >
+                        {bulkAddingToPlaylist ? <Loader2 className="w-4 h-4 animate-spin" /> : t('bulk.addToPlaylist')}
+                      </button>
+                    )}
                     <button
                       onClick={handleBulkDelete}
                       disabled={bulkDeleting}
@@ -1139,6 +1263,14 @@ export function Dashboard() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {shareVideoId && (
+        <ShareDialog
+          videoId={shareVideoId}
+          open={true}
+          onClose={() => setShareVideoId(null)}
+        />
+      )}
     </div>
   )
 }

@@ -34,10 +34,12 @@ export async function GET(request: NextRequest) {
         user: { select: { id: true, name: true } },
       },
       orderBy: { createdAt: 'desc' },
+      take: 200,
     })
 
     return NextResponse.json(annotations)
   } catch (error) {
+    console.error('Failed to fetch annotations:', error)
     return NextResponse.json({ error: 'Failed to fetch annotations' }, { status: 500 })
   }
 }
@@ -86,6 +88,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(annotation, { status: 201 })
   } catch (error) {
+    console.error('Failed to create annotation:', error)
     return NextResponse.json({ error: 'Failed to create annotation' }, { status: 500 })
   }
 }

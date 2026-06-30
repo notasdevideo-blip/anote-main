@@ -7,6 +7,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'User ID required' }, { status: 400 })
   }
 
+  const take = Math.min(Number(req.nextUrl.searchParams.get('take')) || 100, 500)
   const videos = await db.video.findMany({
     where: { userId },
     include: {
@@ -17,6 +18,7 @@ export async function GET(req: NextRequest) {
       },
     },
     orderBy: { updatedAt: 'desc' },
+    take,
   })
 
   return NextResponse.json(videos)

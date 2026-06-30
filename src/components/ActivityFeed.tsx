@@ -65,7 +65,7 @@ const containerVariants = {
 
 const itemVariants = {
   hidden: { opacity: 0, y: 10 },
-  show: { opacity: 1, y: 0, transition: { type: 'spring', stiffness: 500, damping: 30 } },
+  show: { opacity: 1, y: 0, transition: { type: 'spring' as const, stiffness: 500, damping: 30 } },
 }
 
 export function ActivityFeed({ videoId }: ActivityFeedProps) {
@@ -161,7 +161,7 @@ export function ActivityFeed({ videoId }: ActivityFeedProps) {
                     <img
                       src={activity.video.thumbnailUrl}
                       alt={activity.video.title}
-                      className="w-full h-full object-cover"
+                      className="w-full h-full object-cover outline outline-1 outline-black/10 dark:outline-white/10"
                     />
                   </div>
                 )}

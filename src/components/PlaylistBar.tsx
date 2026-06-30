@@ -51,6 +51,9 @@ export function PlaylistBar() {
         youtubeId: videoData.youtubeId,
         title: videoData.title,
         thumbnailUrl: videoData.thumbnailUrl,
+        filePath: videoData.filePath || '',
+        fileSize: videoData.fileSize || 0,
+        folderId: videoData.folderId || null,
         userId: userId || '',
         createdAt: videoData.createdAt,
         updatedAt: videoData.updatedAt,
@@ -161,7 +164,7 @@ export function PlaylistBar() {
               {/* Thumbnail */}
               <div className="w-14 h-8 rounded overflow-hidden bg-muted flex-shrink-0 relative">
                 {item.video.thumbnailUrl ? (
-                  <img src={item.video.thumbnailUrl} alt="" className="w-full h-full object-cover" />
+                  <img src={item.video.thumbnailUrl} alt="" loading="lazy" className="w-full h-full object-cover" />
                 ) : (
                   <div className="w-full h-full flex items-center justify-center">
                     <PlayCircle className="w-3.5 h-3.5 text-violet-300" />

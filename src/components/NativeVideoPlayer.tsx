@@ -85,24 +85,28 @@ export function NativeVideoPlayer({
   }, [])
 
   // ── Time tracking via rAF ──
-  const trackTime = useCallback(() => {
-    const v = videoRef.current
-    if (!v) return
-    if (!v.paused && !v.ended) {
-      const t = v.currentTime
-      setCurrentTime(t)
-      onTimeUpdate?.(t)
+  // Use a plain function stored in a ref to avoid the self-reference + useCallback issue
+  const trackTime = useRef<() => void>(() => {})
+  useEffect(() => {
+    trackTime.current = () => {
+      const v = videoRef.current
+      if (!v) return
+      if (!v.paused && !v.ended) {
+        const t = v.currentTime
+        setCurrentTime(t)
+        onTimeUpdate?.(t)
+      }
+      if (v.buffered.length > 0) {
+        setBuffered(v.buffered.end(v.buffered.length - 1))
+      }
+      rafRef.current = requestAnimationFrame(trackTime.current)
     }
-    if (v.buffered.length > 0) {
-      setBuffered(v.buffered.end(v.buffered.length - 1))
-    }
-    rafRef.current = requestAnimationFrame(trackTime)
-  }, [onTimeUpdate])
+  })
 
   useEffect(() => {
-    rafRef.current = requestAnimationFrame(trackTime)
+    rafRef.current = requestAnimationFrame(trackTime.current)
     return () => cancelAnimationFrame(rafRef.current)
-  }, [trackTime])
+  }, [])
 
   // ── Imperative commands ──
   useEffect(() => {
@@ -117,7 +121,7 @@ export function NativeVideoPlayer({
 
   useEffect(() => {
     if (playCommand == null) return
-    videoRef.current?.play().catch(() => {})
+    videoRef.current?.play().catch((err) => { if (err.name !== 'NotAllowedError') console.error('Video play failed:', err) })
   }, [playCommand])
 
   useEffect(() => {
@@ -161,7 +165,7 @@ export function NativeVideoPlayer({
   const togglePlay = useCallback(() => {
     const v = videoRef.current
     if (!v) return
-    if (v.paused) v.play().catch(() => {})
+    if (v.paused) v.play().catch((err) => { if (err.name !== 'NotAllowedError') console.error('Video play failed:', err) })
     else v.pause()
   }, [])
 
@@ -219,9 +223,9 @@ export function NativeVideoPlayer({
     const el = containerRef.current
     if (!el) return
     if (!document.fullscreenElement) {
-      el.requestFullscreen().then(() => setFullscreen(true)).catch(() => {})
+      el.requestFullscreen().then(() => setFullscreen(true)).catch((err) => console.warn('Fullscreen request failed:', err))
     } else {
-      document.exitFullscreen().then(() => setFullscreen(false)).catch(() => {})
+      document.exitFullscreen().then(() => setFullscreen(false)).catch((err) => console.warn('Fullscreen exit failed:', err))
     }
   }, [])
 

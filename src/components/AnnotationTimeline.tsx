@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useRef, useCallback, useEffect } from 'react'
+import { useState, useRef, useCallback, useEffect, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { formatTimestamp } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -31,8 +31,22 @@ export function AnnotationTimeline({
   const [isDragging, setIsDragging] = useState(false)
   const trackRef = useRef<HTMLDivElement>(null)
 
-  const sorted = [...annotations].sort((a, b) => a.timestamp - b.timestamp)
-  const effectiveDuration = duration || Math.max(...sorted.map((a) => a.timestamp), 60) + 10
+  const sorted = useMemo(() => [...annotations].sort((a, b) => a.timestamp - b.timestamp), [annotations])
+  const effectiveDuration = useMemo(
+    () => duration || Math.max(...sorted.map((a) => a.timestamp), 60) + 10,
+    [duration, sorted]
+  )
+
+  const nearestId = useMemo(() => {
+    if (hoveredId || sorted.length === 0) return null
+    let min = Infinity
+    let nearest: string | null = null
+    for (const a of sorted) {
+      const d = Math.abs(a.timestamp - currentTime)
+      if (d < min) { min = d; nearest = a.id }
+    }
+    return nearest
+  }, [sorted, currentTime, hoveredId])
 
   const timeToPercent = useCallback(
     (time: number) => Math.min(100, Math.max(0, (time / effectiveDuration) * 100)),
@@ -100,6 +114,7 @@ export function AnnotationTimeline({
   )
 
   const hoveredAnnotation = sorted.find((a) => a.id === hoveredId)
+  const currentPct = timeToPercent(currentTime)
 
   if (sorted.length === 0) return null
 
@@ -121,28 +136,22 @@ export function AnnotationTimeline({
         <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-2 rounded-full bg-violet-100 dark:bg-violet-900/30 transition-all group-hover:h-2.5" />
 
         {/* Played portion */}
-        <motion.div
-          className="absolute top-1/2 -translate-y-1/2 left-0 h-2 rounded-full bg-gradient-to-r from-violet-500 to-purple-500 group-hover:h-2.5 transition-all"
-          style={{ width: `${timeToPercent(currentTime)}%` }}
-          layout
+        <div
+          className="absolute top-1/2 left-0 h-2 rounded-full bg-gradient-to-r from-violet-500 to-purple-500 group-hover:h-2.5 transition-all"
+          style={{ transform: `translateX(${currentPct}%)`, transformOrigin: 'left' }}
         />
 
         {/* Progress head */}
-        <motion.div
+        <div
           className="absolute top-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-white border-2 border-violet-500 shadow-lg shadow-violet-500/30 opacity-0 group-hover:opacity-100 transition-opacity z-20 pointer-events-none"
-          style={{ left: `${timeToPercent(currentTime)}%`, marginLeft: '-8px' }}
-          layout
+          style={{ left: `${currentPct}%`, marginLeft: '-8px' }}
         />
 
         {/* Annotation markers */}
         {sorted.map((annotation, idx) => {
           const pct = timeToPercent(annotation.timestamp)
           const isHovered = hoveredId === annotation.id
-          const isNearest =
-            !hoveredId &&
-            sorted.every(
-              (a) => Math.abs(a.timestamp - currentTime) >= Math.abs(annotation.timestamp - currentTime)
-            )
+          const isNearest = nearestId === annotation.id
 
           return (
             <motion.button
@@ -163,7 +172,6 @@ export function AnnotationTimeline({
               transition={{ delay: idx * 0.04, type: 'spring', stiffness: 400, damping: 20 }}
               aria-label={`Annotation at ${formatTimestamp(annotation.timestamp)}: ${annotation.content}`}
             >
-              {/* Outer pulse ring for nearest marker */}
               {isNearest && !isHovered && (
                 <motion.div
                   className="absolute -inset-2 rounded-full bg-violet-400/20"
@@ -172,7 +180,6 @@ export function AnnotationTimeline({
                 />
               )}
 
-              {/* Marker dot */}
               <motion.div
                 className={cn(
                   'relative rounded-full transition-colors duration-200 bg-violet-400',
@@ -185,7 +192,6 @@ export function AnnotationTimeline({
                 whileHover={{ scale: 1.3 }}
                 whileTap={{ scale: 0.9 }}
               >
-                {/* Inner dot highlight */}
                 <div className="absolute inset-1 rounded-full bg-white/40" />
               </motion.div>
             </motion.button>
@@ -208,7 +214,6 @@ export function AnnotationTimeline({
               }}
             >
               <div className="relative mb-2">
-                {/* Tooltip arrow */}
                 <div className="absolute left-1/2 -translate-x-1/2 top-full w-0 h-0 border-l-[6px] border-l-transparent border-r-[6px] border-r-transparent border-t-[6px] border-t-violet-800 dark:border-t-violet-700" />
                 <div className="w-56 rounded-xl bg-violet-900 dark:bg-violet-800 text-white px-3.5 py-2.5 shadow-xl shadow-violet-900/30">
                   <div className="flex items-center gap-1.5 mb-1">

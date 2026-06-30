@@ -40,6 +40,12 @@ export function ThemeToggle() {
     applyThemeToDOM(theme)
   }, [theme])
 
+  // Hydrate store from localStorage on mount
+  useEffect(() => {
+    const stored = localStorage.getItem('annotube_theme') as 'light' | 'dark' | 'system' | null
+    if (stored && stored !== theme) setTheme(stored)
+  }, [])
+
   // Apply theme on mount and when theme changes
   useEffect(() => {
     applyTheme()

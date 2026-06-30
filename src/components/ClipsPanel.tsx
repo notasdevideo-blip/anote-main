@@ -124,7 +124,7 @@ export function ClipsPanel({ open, onClose, videoId, onCreateNew }: ClipsPanelPr
             <div className="px-4 pt-4 shrink-0">
               <button
                 onClick={() => { onClose(); onCreateNew() }}
-                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-medium bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-lg shadow-violet-500/25 hover:shadow-violet-500/40 transition-all active:scale-[0.98]"
+                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-medium bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-lg shadow-violet-500/25 hover:shadow-violet-500/40 transition-[scale,box-shadow,background-color] active:scale-[0.96]"
               >
                 <Film className="w-3.5 h-3.5" />
                 Create New Clip

@@ -23,22 +23,27 @@ export async function POST(
   }
 
   // Verify user has access to the video this annotation belongs to
-  const video = await db.video.findUnique({ where: { id: annotation.videoId } })
+  const [video, user] = await Promise.all([
+    db.video.findUnique({ where: { id: annotation.videoId } }),
+    db.user.findUnique({ where: { id: userId }, select: { email: true } }),
+  ])
   if (!video) {
     return NextResponse.json({ error: 'Video not found' }, { status: 404 })
   }
 
   const hasAccess =
     video.userId === userId ||
-    (await db.videoShare.findFirst({
-      where: { videoId: video.id, sharedWithEmail: (await db.user.findUnique({ where: { id: userId } }))?.email, isActive: true },
+    (user?.email && await db.videoShare.findFirst({
+      where: { videoId: video.id, sharedWithEmail: user.email, isActive: true },
     }))
 
   if (!hasAccess && video.workspaceId) {
-    const wsMember = await db.workspaceMember.findUnique({
-      where: { workspaceId_userId: { workspaceId: video.workspaceId, userId } },
-    })
-    const ws = await db.workspace.findUnique({ where: { id: video.workspaceId } })
+    const [wsMember, ws] = await Promise.all([
+      db.workspaceMember.findUnique({
+        where: { workspaceId_userId: { workspaceId: video.workspaceId, userId } },
+      }),
+      db.workspace.findUnique({ where: { id: video.workspaceId } }),
+    ])
     if (!wsMember && ws?.ownerId !== userId) {
       return NextResponse.json({ error: 'Access denied' }, { status: 403 })
     }

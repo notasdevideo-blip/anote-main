@@ -51,7 +51,7 @@ export function ProfileHeader({ user, onEdit, className }: ProfileHeaderProps) {
         <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 md:gap-6">
           <div className="w-20 h-20 md:w-24 md:h-24 rounded-2xl bg-gradient-to-br from-violet-500 to-purple-600 shadow-lg shadow-violet-500/25 flex items-center justify-center flex-shrink-0">
             {user.avatar ? (
-              <img src={user.avatar} alt={user.name} className="w-full h-full rounded-2xl object-cover" />
+              <img src={user.avatar} alt={user.name} loading="lazy" className="w-full h-full rounded-2xl object-cover" />
             ) : (
               <User className="w-10 h-10 md:w-12 md:h-12 text-white" />
             )}

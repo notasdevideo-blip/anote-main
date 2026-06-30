@@ -37,21 +37,22 @@ export function AnnotationContextMenu({ x, y, onClose, actions }: AnnotationCont
   const menuRef = useRef<HTMLDivElement>(null)
   const [adjustedPos, setAdjustedPos] = useState({ x, y })
 
-  // Adjust position to keep menu within viewport
-  useEffect(() => {
-    if (!menuRef.current) return
-    const rect = menuRef.current.getBoundingClientRect()
+  // Adjust position to keep menu within viewport — use a callback ref to avoid setState in effect
+  const measureRef = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return
+    const rect = node.getBoundingClientRect()
     const vw = window.innerWidth
     const vh = window.innerHeight
-
-    let adjX = x
-    let adjY = y
-    if (x + rect.width > vw - 8) adjX = vw - rect.width - 8
-    if (y + rect.height > vh - 8) adjY = vh - rect.height - 8
-    if (adjX < 8) adjX = 8
-    if (adjY < 8) adjY = 8
+    const adjX = Math.max(8, Math.min(x, vw - rect.width - 8))
+    const adjY = Math.max(8, Math.min(y, vh - rect.height - 8))
     setAdjustedPos({ x: adjX, y: adjY })
   }, [x, y])
+
+  // Merge refs: both measureRef (for positioning) and menuRef (for click-outside detection)
+  const mergedRef = useCallback((node: HTMLDivElement | null) => {
+    ;(menuRef as React.MutableRefObject<HTMLDivElement | null>).current = node
+    measureRef(node)
+  }, [measureRef])
 
   // Close on click outside
   useEffect(() => {
@@ -92,7 +93,7 @@ export function AnnotationContextMenu({ x, y, onClose, actions }: AnnotationCont
       <div className="fixed inset-0 z-[99]" />
 
       <motion.div
-        ref={menuRef}
+        ref={mergedRef}
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
         exit={{ opacity: 0, scale: 0.95 }}

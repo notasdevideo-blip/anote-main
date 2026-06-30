@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import { TimestampBadge } from './TimestampBadge'
 import { AnnotationContextMenu, type ContextMenuAction } from './AnnotationContextMenu'
+import ReactMarkdown from 'react-markdown'
 import { parseTimeLabel } from './TimeRangeInput'
 import { CommentThread } from './CommentThread'
 import { AddToPlaylistPopover } from './AddToPlaylistPopover'
@@ -744,9 +745,9 @@ export function AnnotationItem({
                   </span>
                 )
               )}
-              <p className="text-sm leading-relaxed text-foreground/90 whitespace-pre-wrap break-words">
-                {content}
-              </p>
+              <div className="prose prose-sm dark:prose-invert max-w-none prose-p:leading-relaxed prose-p:my-0 prose-p:text-foreground/90 prose-code:px-1 prose-code:py-0.5 prose-code:rounded-md prose-code:bg-violet-100 dark:prose-code:bg-violet-900/40 prose-code:text-violet-700 dark:prose-code:text-violet-300 prose-code:text-[0.85em] prose-code:font-mono prose-a:text-violet-600 dark:prose-a:text-violet-400 prose-a:underline prose-a:underline-offset-2 prose-strong:text-foreground prose-headings:text-foreground">
+                <ReactMarkdown>{content || ''}</ReactMarkdown>
+              </div>
 
               <CommentThread
                 annotationId={id}

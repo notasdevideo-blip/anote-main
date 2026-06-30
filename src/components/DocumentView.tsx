@@ -365,7 +365,7 @@ export function DocumentView({
             {sections.map((section, si) => (
               <motion.section
                 key={section.id}
-                ref={(el) => { sectionRefs.current[si] = el }}
+                ref={(el) => { sectionRefs.current[si] = el as HTMLDivElement | null }}
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: si * 0.05, duration: 0.35 }}

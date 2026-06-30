@@ -12,32 +12,20 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ videos: [], annotations: [] })
   }
 
-  // Search video titles
-  const videos = await db.video.findMany({
-    where: {
-      userId,
-      title: { contains: q, mode: 'insensitive' },
-    },
-    include: {
-      _count: { select: { annotations: true } },
-    },
-    orderBy: { updatedAt: 'desc' },
-  })
-
-  // Search all annotations for this user's videos
-  const annotations = await db.annotation.findMany({
-    where: {
-      video: { userId },
-      content: { contains: q, mode: 'insensitive' },
-    },
-    include: {
-      video: {
-        select: { id: true, title: true, youtubeId: true, thumbnailUrl: true },
-      },
-    },
-    orderBy: { createdAt: 'desc' },
-    take: 50,
-  })
+  const [videos, annotations] = await Promise.all([
+    db.video.findMany({
+      where: { userId, title: { contains: q } },
+      include: { _count: { select: { annotations: true } } },
+      orderBy: { updatedAt: 'desc' },
+      take: 50,
+    }),
+    db.annotation.findMany({
+      where: { video: { userId }, content: { contains: q } },
+      include: { video: { select: { id: true, title: true, youtubeId: true, thumbnailUrl: true } } },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    }),
+  ])
 
   return NextResponse.json({ videos, annotations })
 }

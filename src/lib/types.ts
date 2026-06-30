@@ -1,5 +1,3 @@
-export type { VideoWithUser, AnnotationWithDetails, UserProfile } from './types'
-
 export interface VideoWithUser {
   id: string
   youtubeUrl: string

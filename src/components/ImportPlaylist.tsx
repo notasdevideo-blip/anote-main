@@ -13,7 +13,7 @@ interface ImportPlaylistProps {
 }
 
 export function ImportPlaylist({ open, onClose, onImported }: ImportPlaylistProps) {
-  const t = useT()
+  const { t } = useT()
   const [url, setUrl] = useState('')
   const [name, setName] = useState('')
   const [importing, setImporting] = useState(false)

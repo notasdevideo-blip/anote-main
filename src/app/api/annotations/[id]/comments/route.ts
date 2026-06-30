@@ -109,7 +109,7 @@ export async function POST(
 
   const annotation = await db.annotation.findUnique({
     where: { id: annotationId },
-    select: { id: true, videoId: true, video: { select: { userId: true } } },
+    select: { id: true, videoId: true, userId: true, video: { select: { userId: true } } },
   })
 
   if (!annotation) {
@@ -172,7 +172,7 @@ export async function POST(
   const commenter = await db.user.findUnique({ where: { id: userId }, select: { name: true } })
   await logActivity(userId, 'addedComment', `${commenter?.name || 'Someone'} commented`, annotation.videoId)
 
-  // Parse @mentions and create notifications
+  // Parse @mentions and create notifications (batched)
   const mentionMatches = content.match(/@(\w[\w.-]*\w|\w)/g)
   if (mentionMatches) {
     const mentionedNames = mentionMatches.map((m) => m.slice(1).toLowerCase())
@@ -180,38 +180,38 @@ export async function POST(
       where: { id: { not: userId } },
       select: { id: true, name: true, email: true },
     })
+    const userByName = new Map(allUsers.map((u) => [u.name.toLowerCase(), u]))
+    const userByEmailPrefix = new Map(allUsers.map((u) => [u.email.split('@')[0].toLowerCase(), u]))
+    const notifications: Array<{ userId: string; type: string; title: string; body: string; link: string }> = []
     for (const mentionedName of mentionedNames) {
-      const mentionedUser = allUsers.find(
-        (u) => u.name.toLowerCase() === mentionedName || u.email.toLowerCase().startsWith(mentionedName)
-      )
+      const mentionedUser = userByName.get(mentionedName) ?? userByEmailPrefix.get(mentionedName)
       if (mentionedUser) {
-        await db.notification.create({
-          data: {
-            userId: mentionedUser.id,
-            type: 'mention',
-            title: `${commenter?.name || 'Someone'} mentioned you`,
-            body: content.trim().slice(0, 200),
-            link: `/annotate?annotation=${annotationId}`,
-          },
+        notifications.push({
+          userId: mentionedUser.id,
+          type: 'mention',
+          title: `${commenter?.name || 'Someone'} mentioned you`,
+          body: content.trim().slice(0, 200),
+          link: `/annotate?annotation=${annotationId}`,
         })
       }
     }
     if (annotation.userId !== userId) {
-      const alreadyNotified = mentionMatches.some((m) => {
-        const author = allUsers.find((u) => u.id === annotation.userId)
-        return author && (author.name.toLowerCase() === m.slice(1).toLowerCase() || author.email.toLowerCase().startsWith(m.slice(1).toLowerCase()))
-      })
+      const author = allUsers.find((u) => u.id === annotation.userId)
+      const alreadyNotified = author && mentionedNames.some((m) =>
+        author.name.toLowerCase() === m || author.email.toLowerCase().startsWith(m)
+      )
       if (!alreadyNotified) {
-        await db.notification.create({
-          data: {
-            userId: annotation.userId,
-            type: 'comment',
-            title: `${commenter?.name || 'Someone'} commented on your annotation`,
-            body: content.trim().slice(0, 200),
-            link: `/annotate?annotation=${annotationId}`,
-          },
+        notifications.push({
+          userId: annotation.userId,
+          type: 'comment',
+          title: `${commenter?.name || 'Someone'} commented on your annotation`,
+          body: content.trim().slice(0, 200),
+          link: `/annotate?annotation=${annotationId}`,
         })
       }
+    }
+    if (notifications.length > 0) {
+      await db.notification.createMany({ data: notifications })
     }
   }
 

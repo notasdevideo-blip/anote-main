@@ -36,7 +36,7 @@ export function AnnotationPlaylistManager() {
 
   // Fetch playlists
   useEffect(() => {
-    apiFetch('/api/annotation-playlists').then(setAnnotationPlaylists).catch(() => {})
+    apiFetch('/api/annotation-playlists').then(setAnnotationPlaylists).catch((err) => console.error('Failed to load annotation playlists:', err))
   }, [setAnnotationPlaylists])
 
   const handleCreate = async () => {

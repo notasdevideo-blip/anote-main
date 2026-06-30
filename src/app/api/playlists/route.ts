@@ -9,24 +9,9 @@ export async function GET(request: Request) {
     where: { userId },
     include: {
       _count: { select: { items: true } },
-      items: {
-        include: {
-          video: {
-            select: {
-              id: true,
-              youtubeId: true,
-              youtubeUrl: true,
-              filePath: true,
-              title: true,
-              thumbnailUrl: true,
-              _count: { select: { annotations: true } },
-            },
-          },
-        },
-        orderBy: { sortOrder: 'asc' },
-      },
     },
     orderBy: { updatedAt: 'desc' },
+    take: 100,
   })
 
   return NextResponse.json(playlists)

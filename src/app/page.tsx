@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
+import { useSession } from 'next-auth/react'
 import { useAppStore } from '@/store/useAppStore'
 import { apiFetch } from '@/lib/api'
 import { Layout } from '@/components/Layout'
@@ -10,6 +11,7 @@ import { WorkspaceView } from '@/components/WorkspaceView'
 import { WorkspaceDetailView } from '@/components/WorkspaceDetailView'
 import { KeyboardShortcuts } from '@/components/KeyboardShortcuts'
 import { OnboardingFlow } from '@/components/OnboardingFlow'
+import { LandingPage } from '@/components/LandingPage'
 import { useT } from '@/i18n'
 
 function InitLoader() {
@@ -27,48 +29,37 @@ function InitLoader() {
 }
 
 export default function Home() {
-  const { userId, setUserId, setUser, view, currentWorkspace, setShowOnboarding, setShowShortcuts, setView, setSidebarOpen, setNotificationSearch, setAnnotationSearch } = useAppStore()
+  const { data: session, status } = useSession()
+  const userId = useAppStore((s) => s.userId)
+  const { setUserId, setUser, view, currentWorkspace, setShowOnboarding, setShowShortcuts, setView, setSidebarOpen, setAnnotationSearch } = useAppStore()
   const [ready, setReady] = useState(false)
 
   useEffect(() => {
-    const init = async () => {
-      let uid = localStorage.getItem('annotube_user_id')
+    if (status === 'loading') return
+    if (userId) {
+      setReady(true)
+      return
+    }
 
-      if (uid) {
-        try {
-          const profile = await apiFetch('/api/profile')
+    const uid = localStorage.getItem('annotube_user_id')
+    if (uid) {
+      apiFetch('/api/profile')
+        .then((profile) => {
           setUserId(uid)
           setUser(profile)
-        } catch {
-          uid = null
-        }
-      }
-
-      if (!uid) {
-        const id = crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2)
-        const email = `user_${id.slice(0, 8)}@annotube.app`
-        try {
-          const user = await apiFetch('/api/profile', {
-            method: 'POST',
-            body: JSON.stringify({ email, name: `Annotator ${id.slice(0, 6)}` }),
-          })
-          localStorage.setItem('annotube_user_id', user.id)
-          setUserId(user.id)
-          setUser(user)
-        } catch (err) {
-          console.error('Failed to create user:', err)
-        }
-      }
-
+          setReady(true)
+        })
+        .catch(() => {
+          localStorage.removeItem('annotube_user_id')
+          setReady(true)
+        })
+    } else {
       if (!localStorage.getItem('annotube_onboarded')) {
         setShowOnboarding(true)
       }
-
       setReady(true)
     }
-
-    init()
-  }, [setUserId, setUser, setShowOnboarding])
+  }, [status, userId, setUserId, setUser, setShowOnboarding])
 
   // Fetch notifications periodically
   useEffect(() => {
@@ -89,7 +80,6 @@ export default function Home() {
 
   // Global keyboard shortcuts
   const handleKeyDown = useCallback((e: KeyboardEvent) => {
-    // Don't trigger when typing in inputs/textareas
     const target = e.target as HTMLElement
     if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) {
       if (e.key === 'Escape') {
@@ -103,7 +93,6 @@ export default function Home() {
       setShowShortcuts(true)
     } else if (e.key === '/') {
       e.preventDefault()
-      // Focus the search input in the current view
       const searchInput = document.querySelector<HTMLInputElement>('input[placeholder*="Search"]')
       searchInput?.focus()
     } else if (e.key === 'b' || e.key === 'B') {
@@ -121,7 +110,8 @@ export default function Home() {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [handleKeyDown])
 
-  if (!ready) return <InitLoader />
+  if (!ready || status === 'loading') return <InitLoader />
+  if (!userId) return <LandingPage />
 
   return (
     <>

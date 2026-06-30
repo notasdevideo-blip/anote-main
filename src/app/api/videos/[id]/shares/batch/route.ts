@@ -52,56 +52,53 @@ export async function POST(
   })
   const existingMap = new Map(existingShares.map((s) => [s.sharedWithEmail, s]))
 
-  const crypto = await import('crypto')
-  const results: Array<{
-    email: string
-    status: 'created' | 'updated' | 'skipped'
-    share?: {
-      id: string
-      token: string
-      sharedWithEmail: string
-      permission: string
-      createdAt: string
-    }
-  }> = []
+  const { randomBytes } = await import('crypto')
 
-  for (const email of uniqueEmails) {
-    const existing = existingMap.get(email)
-    if (existing) {
-      if (existing.permission !== permission) {
-        // Update permission
-        const updated = await db.videoShare.update({
-          where: { id: existing.id },
-          data: { permission },
-          select: { id: true, token: true, sharedWithEmail: true, permission: true, createdAt: true },
-        })
-        results.push({ email, status: 'updated', share: updated })
-      } else {
-        results.push({ email, status: 'skipped' })
-      }
-    } else {
-      // Create new share
-      const token = crypto.randomBytes(16).toString('hex')
-      const share = await db.videoShare.create({
-        data: {
-          token,
-          videoId,
-          ownerId: userId,
-          sharedWithEmail: email,
-          permission,
-        },
-        select: { id: true, token: true, sharedWithEmail: true, permission: true, createdAt: true },
-      })
-      results.push({ email, status: 'created', share })
-    }
+  const toCreate = uniqueEmails.filter((e) => !existingMap.has(e))
+  const toUpdate = uniqueEmails.filter((e) => existingMap.has(e) && existingMap.get(e)!.permission !== permission)
+  const skipped = uniqueEmails.filter((e) => existingMap.has(e) && existingMap.get(e)!.permission === permission)
+
+  // Batch create new shares
+  if (toCreate.length > 0) {
+    const tokens = toCreate.map(() => randomBytes(16).toString('hex'))
+    await db.videoShare.createMany({
+      data: toCreate.map((email, i) => ({
+        token: tokens[i],
+        videoId,
+        ownerId: userId,
+        sharedWithEmail: email,
+        permission,
+      })),
+    })
   }
 
-  const created = results.filter((r) => r.status === 'created').length
-  const updated = results.filter((r) => r.status === 'updated').length
-  const skipped = results.filter((r) => r.status === 'skipped').length
+  // Batch update permission changes
+  if (toUpdate.length > 0) {
+    await db.videoShare.updateMany({
+      where: { videoId, isActive: true, sharedWithEmail: { in: toUpdate } },
+      data: { permission },
+    })
+  }
+
+  // Refetch all shares to return full data
+  const allShares = await db.videoShare.findMany({
+    where: { videoId },
+    select: { id: true, token: true, sharedWithEmail: true, permission: true, createdAt: true },
+  })
+  const sharesMap = new Map(allShares.map((s) => [s.sharedWithEmail, s]))
+
+  const results = uniqueEmails.map((email) => {
+    const share = sharesMap.get(email)
+    if (!share) return { email, status: 'skipped' as const }
+    const status = existingMap.has(email) && existingMap.get(email)!.permission !== permission ? 'updated' as const : 'created' as const
+    return { email, status, share: { ...share, createdAt: share.createdAt.toISOString() } }
+  })
+
+  const createdCount = results.filter((r) => r.status === 'created').length
+  const updatedCount = results.filter((r) => r.status === 'updated').length
 
   return NextResponse.json({
     results,
-    summary: { created, updated, skipped, total: results.length },
+    summary: { created: createdCount, updated: updatedCount, skipped: skipped.length, total: results.length },
   })
 }
